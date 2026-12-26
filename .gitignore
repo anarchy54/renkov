@@ -2,3 +2,4 @@ target
 node_modules
 *.vsix
 vscode/renkov.wasm
+/tools/verify/target

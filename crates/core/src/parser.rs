@@ -13,6 +13,7 @@ pub type R<T = ()> = Result<T, &'static str>;
 
 /// Deeper nesting is refused instead of risking a stack overflow.
 const MAX_DEPTH: u32 = 300;
+pub const TOO_DEEP: &str = "nested too deeply";
 
 /// An `AND` or `OR` chain; the indices point at commands that callers may patch.
 #[derive(Clone, Copy)]
@@ -43,6 +44,8 @@ pub struct Parser<'a> {
     /// Comments below this index have been written.
     pub taken: u32,
     depth: u32,
+    /// The text ended where a token was needed.
+    overrun: bool,
     /// Inside `NEAREST (...)`, where `MATCH` ends the relation.
     nearest: bool,
 }
@@ -55,7 +58,7 @@ const STATEMENT_START: &[Kw] = &[
 
 impl<'a> Parser<'a> {
     pub fn new(text: &'a [u8], tokens: &'a [Token], comments: &'a [Comment], opts: &'a Options) -> Self {
-        Parser { text, tokens, comments, opts, cmds: Vec::new(), pos: 0, taken: 0, depth: 0, nearest: false }
+        Parser { text, tokens, comments, opts, cmds: Vec::new(), pos: 0, taken: 0, depth: 0, overrun: false, nearest: false }
     }
 
     /// Prepares for the statement at `pos`. Comments in front of it are the caller's.
@@ -64,6 +67,7 @@ impl<'a> Parser<'a> {
         self.pos = pos;
         self.taken = self.tokens[pos].lead.1;
         self.depth = 0;
+        self.overrun = false;
         self.nearest = false;
     }
 
@@ -229,6 +233,10 @@ impl<'a> Parser<'a> {
     /// Writes the current token and moves on.
     fn tok(&mut self, case: Case) {
         let t = self.cur();
+        if t.kind == Kind::Eof {
+            self.overrun = true;
+            return;
+        }
         if t.lead.0 != t.lead.1 {
             self.write_lead(t.lead);
         }
@@ -356,7 +364,7 @@ impl<'a> Parser<'a> {
     fn deeper<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
-            return Err("less nesting");
+            return Err(TOO_DEEP);
         }
         let r = f(self);
         self.depth -= 1;
@@ -1661,7 +1669,7 @@ impl<'a> Parser<'a> {
                 Ok(true)
             }
             _ if self.op("(") => {
-                self.query_in_parens(top)?;
+                self.query_in_parens(false)?;
                 Ok(false)
             }
             // A query that comes out of a template.
@@ -2280,7 +2288,11 @@ impl<'a> Parser<'a> {
     // ---- statements ----
 
     pub fn statement(&mut self) -> R {
-        self.deeper(Self::statement_inner)
+        self.deeper(Self::statement_inner)?;
+        if self.overrun {
+            return Err("more");
+        }
+        Ok(())
     }
 
     fn statement_inner(&mut self) -> R {

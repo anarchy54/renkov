@@ -1,0 +1,10 @@
+{
+  "lineWidth": "Lines are broken if they get longer than this. Korean characters count as two columns.",
+  "indentWidth": "Number of spaces per indentation level.",
+  "useTabs": "Indent with tabs instead of spaces.",
+  "keywordCase": "Case of keywords such as `SELECT`.",
+  "typeCase": "Case of data types such as `VARCHAR`.",
+  "functionCase": "Case of function names such as `count`.",
+  "commaStyle": "Whether broken lists have the comma at the end or at the start of a line.",
+  "showProblems": "Mark statements that were not formatted because they are not valid Trino SQL."
+}

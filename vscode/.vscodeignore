@@ -1,0 +1,8 @@
+**
+!package.json
+!package.nls*.json
+!README.md
+!CHANGELOG.md
+!icon.png
+!renkov.wasm
+!src/*.js

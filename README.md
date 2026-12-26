@@ -1,0 +1,113 @@
+# renkov
+
+Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly)과 명령줄 프로그램(DBeaver용)이 함께 씁니다.
+
+- **Trino 문법 전체를 대상으로 합니다.** SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
+- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자만 바꿉니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
+- **틀린 SQL은 건드리지 않습니다.** 문법에 맞지 않는 문장만 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
+- **템플릿을 이해합니다.** `${var}`, `{{ ref('x') }}`, `{% if %}`, `:param`, `?`, DBeaver의 `@set`
+
+```sql
+-- 전
+with a as (select id, count(*) filter (where x>1) cnt from t left join u on t.id=u.id and u.dt = date '2024-01-01' where 1=1 and (x = 1 or y in (1,2,3)) group by 1) select * from a;
+
+-- 후
+WITH a AS (
+    SELECT
+        id,
+        count(*) FILTER (WHERE x > 1) cnt
+    FROM t
+    LEFT JOIN u
+        ON t.id = u.id
+        AND u.dt = DATE '2024-01-01'
+    WHERE
+        1 = 1
+        AND (x = 1 OR y IN (1, 2, 3))
+    GROUP BY 1
+)
+SELECT *
+FROM a;
+```
+
+더 많은 예는 [`testdata`](testdata)의 `*.out.sql`에 있습니다.
+
+## VS Code
+
+1. `renkov.vsix`를 받습니다.
+2. 확장 화면의 `…` 메뉴에서 **VSIX에서 설치...** 를 선택합니다. 또는 `code --install-extension renkov.vsix`
+
+설치하면 `.sql` 파일을 저장할 때 자동으로 포맷됩니다. 따로 설정할 것은 없습니다. 자동 포맷을 끄려면 설정에 다음을 넣습니다.
+
+```json
+"[sql]": { "editor.formatOnSave": false }
+```
+
+`[sql]`에 다른 기본 포맷터를 이미 지정했다면 `"editor.defaultFormatter": "anarchy54.renkov"`로 바꿔야 합니다.
+
+| 설정 | 기본값 | 값 |
+| --- | --- | --- |
+| `renkov.lineWidth` | `100` | 20 ~ 1000 (한글은 두 칸) |
+| `renkov.indentWidth` | `4` | 1 ~ 16 |
+| `renkov.useTabs` | `false` | |
+| `renkov.keywordCase` | `upper` | `upper`, `lower`, `preserve` |
+| `renkov.typeCase` | `upper` | `upper`, `lower`, `preserve` |
+| `renkov.functionCase` | `preserve` | `upper`, `lower`, `preserve` |
+| `renkov.commaStyle` | `trailing` | `trailing`, `leading` |
+| `renkov.showProblems` | `true` | 포맷하지 못한 문장 표시 |
+
+## DBeaver
+
+1. 운영체제에 맞는 `renkov` 실행 파일을 받아 원하는 폴더에 둡니다.
+2. DBeaver 설정(Preferences)에서 **Editors > SQL Editor > Formatting** 으로 갑니다.
+3. **Formatter(포맷터)** 를 `External formatter`로 바꿉니다.
+4. **Command line(명령줄)** 에 실행 파일 경로를 **큰따옴표로 감싸서** 넣습니다. 따옴표가 없으면 DBeaver가 Windows 경로의 `\t`, `\n`을 잘못 읽습니다.
+   - Windows: `"C:\tools\renkov.exe"`
+   - macOS, Linux: `"/Users/me/bin/renkov"`
+5. **Use temp file(임시 파일 사용)** 은 끈 상태로 둡니다.
+
+SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
+
+옵션은 명령줄 뒤에 붙입니다. 예: `"C:\tools\renkov.exe" --keyword-case lower --comma-style leading`
+
+macOS에서 "확인되지 않은 개발자" 경고가 나오면 터미널에서 한 번 실행합니다.
+
+```sh
+xattr -d com.apple.quarantine /Users/me/bin/renkov && chmod +x /Users/me/bin/renkov
+```
+
+## 명령줄
+
+```sh
+renkov < query.sql          # 표준 입력을 포맷해 출력
+renkov --write a.sql b.sql  # 파일을 직접 수정
+renkov --check *.sql        # 포맷이 안 된 파일이 있으면 종료 코드 1
+renkov --help
+```
+
+## 개발
+
+| 경로 | 내용 |
+| --- | --- |
+| `crates/core` | 토크나이저, 파서, 출력기 (외부 의존성 없음) |
+| `crates/cli` | 명령줄 프로그램 |
+| `crates/wasm` | VS Code 확장에 들어가는 WebAssembly |
+| `vscode` | VS Code 확장 |
+| `tools/verify` | Trino 공식 파서를 이용한 검증 |
+
+```sh
+cargo test                               # UPDATE=1을 주면 testdata의 기대 결과를 다시 씁니다
+cargo build --release -p renkov-cli
+cd vscode && npm install && npm run package && npm test
+```
+
+`v0.1.0` 같은 태그를 푸시하면 GitHub Actions가 모든 플랫폼의 파일을 만들어 릴리스에 올립니다.
+
+### Trino 공식 파서로 검증하기
+
+`tools/verify`는 Trino 저장소의 문서와 테스트에서 SQL을 모으고, 포맷 전후의 구문 트리가 같은지 Trino 공식 파서로 확인합니다. JDK 25와 Maven이 필요합니다.
+
+```sh
+tools/verify/run.sh path/to/trino
+```
+
+새 Trino 버전의 키워드는 `python3 tools/gen_keywords.py path/to/SqlBase.g4 > crates/core/src/keywords.rs`로 반영합니다.

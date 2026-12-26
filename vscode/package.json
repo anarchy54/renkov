@@ -1,0 +1,135 @@
+{
+  "name": "renkov",
+  "displayName": "renkov: Trino SQL Formatter",
+  "description": "Fast formatter for Trino SQL: queries, DDL, DML, WITH FUNCTION, SQL routines, MATCH_RECOGNIZE and more",
+  "version": "0.1.0",
+  "publisher": "anarchy54",
+  "private": true,
+  "license": "UNLICENSED",
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anarchy54/renkov.git"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Formatters"
+  ],
+  "keywords": [
+    "trino",
+    "presto",
+    "sql",
+    "formatter"
+  ],
+  "main": "./src/extension.js",
+  "browser": "./src/extension.js",
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "activationEvents": [
+    "onLanguage:sql"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "sql",
+        "extensions": [
+          ".trino"
+        ]
+      }
+    ],
+    "configurationDefaults": {
+      "[sql]": {
+        "editor.defaultFormatter": "anarchy54.renkov",
+        "editor.formatOnSave": true
+      }
+    },
+    "configuration": {
+      "title": "renkov",
+      "properties": {
+        "renkov.lineWidth": {
+          "type": "integer",
+          "default": 100,
+          "minimum": 20,
+          "maximum": 1000,
+          "markdownDescription": "%lineWidth%"
+        },
+        "renkov.indentWidth": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 16,
+          "markdownDescription": "%indentWidth%"
+        },
+        "renkov.useTabs": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%useTabs%"
+        },
+        "renkov.keywordCase": {
+          "type": "string",
+          "enum": [
+            "upper",
+            "lower",
+            "preserve"
+          ],
+          "default": "upper",
+          "markdownDescription": "%keywordCase%"
+        },
+        "renkov.typeCase": {
+          "type": "string",
+          "enum": [
+            "upper",
+            "lower",
+            "preserve"
+          ],
+          "default": "upper",
+          "markdownDescription": "%typeCase%"
+        },
+        "renkov.functionCase": {
+          "type": "string",
+          "enum": [
+            "upper",
+            "lower",
+            "preserve"
+          ],
+          "default": "preserve",
+          "markdownDescription": "%functionCase%"
+        },
+        "renkov.commaStyle": {
+          "type": "string",
+          "enum": [
+            "trailing",
+            "leading"
+          ],
+          "default": "trailing",
+          "markdownDescription": "%commaStyle%"
+        },
+        "renkov.showProblems": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%showProblems%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "wasm": "node build-wasm.js",
+    "test": "node --test test/unit.test.js",
+    "test:vscode": "node test/run-vscode.js",
+    "package": "npm run wasm && vsce package --no-dependencies --out renkov.vsix"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.2.0"
+  }
+}

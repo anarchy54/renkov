@@ -1,1 +1,134 @@
-fn main(){ use std::io::*; let mut s=String::new(); stdin().read_to_string(&mut s).unwrap(); let r=renkov_core::format(&s,&Default::default()); print!("{}",r.text); for p in r.problems {eprintln!("{p:?}")} }
+use renkov_core::{format_bytes, Options, Problem};
+use std::io::{self, Read, Write};
+use std::process::ExitCode;
+
+const HELP: &str = "\
+renkov - formatter for Trino SQL
+
+usage: renkov [options] [file]...
+
+Without files, reads SQL from stdin and writes the result to stdout.
+With files, writes the result to stdout unless --write or --check is given.
+Statements that cannot be parsed are left as they are and reported on stderr.
+
+  -w, --write                    change the files
+  -c, --check                    exit with 1 if a file is not formatted
+  -q, --quiet                    do not report statements that were left as they are
+      --line-width N             default 100
+      --indent-width N           default 4
+      --use-tabs true|false      default false
+      --keyword-case CASE        upper (default), lower or preserve
+      --type-case CASE           upper (default), lower or preserve
+      --function-case CASE       upper, lower or preserve (default)
+      --comma-style STYLE        trailing (default) or leading
+  -V, --version
+  -h, --help
+";
+
+const BOM: &[u8] = b"\xef\xbb\xbf";
+
+struct Args {
+    files: Vec<String>,
+    write: bool,
+    check: bool,
+    quiet: bool,
+    options: Options,
+}
+
+fn parse_args() -> Result<Option<Args>, String> {
+    let mut a = Args { files: Vec::new(), write: false, check: false, quiet: false, options: Options::default() };
+    let mut args = std::env::args_os().skip(1).map(|s| s.to_string_lossy().into_owned());
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-w" | "--write" => a.write = true,
+            "-c" | "--check" => a.check = true,
+            "-q" | "--quiet" => a.quiet = true,
+            "-h" | "--help" => {
+                print!("{HELP}");
+                return Ok(None);
+            }
+            "-V" | "--version" => {
+                println!("renkov {}", env!("CARGO_PKG_VERSION"));
+                return Ok(None);
+            }
+            "-" => {}
+            _ => match arg.strip_prefix("--") {
+                Some(option) => {
+                    let (name, value) = match option.split_once('=') {
+                        Some((n, v)) => (n.to_owned(), v.to_owned()),
+                        None => {
+                            let value = args.next().ok_or_else(|| format!("missing value for '{arg}'"))?;
+                            (option.to_owned(), value)
+                        }
+                    };
+                    a.options.set(&name, &value)?;
+                }
+                None if arg.starts_with('-') => return Err(format!("unknown option '{arg}'")),
+                None => a.files.push(arg),
+            },
+        }
+    }
+    if a.write && a.files.is_empty() {
+        return Err("--write needs a file".to_owned());
+    }
+    Ok(Some(a))
+}
+
+fn format(text: &[u8], options: &Options) -> (Vec<u8>, Vec<Problem>) {
+    match text.strip_prefix(BOM) {
+        Some(rest) => {
+            let (out, problems) = format_bytes(rest, None, options);
+            ([BOM, &out].concat(), problems)
+        }
+        None => format_bytes(text, None, options),
+    }
+}
+
+fn run() -> Result<ExitCode, String> {
+    let Some(args) = parse_args()? else {
+        return Ok(ExitCode::SUCCESS);
+    };
+    let from_stdin = args.files.is_empty();
+    let names = if from_stdin { vec!["<stdin>".to_owned()] } else { args.files };
+    let mut code = ExitCode::SUCCESS;
+    for name in &names {
+        let mut text = Vec::new();
+        if from_stdin {
+            io::stdin().lock().read_to_end(&mut text).map_err(|e| format!("{name}: {e}"))?;
+        } else {
+            text = std::fs::read(name).map_err(|e| format!("{name}: {e}"))?;
+        }
+        let (out, problems) = format(&text, &args.options);
+        if !args.quiet {
+            for p in problems {
+                eprintln!("{name}:{}:{}: not formatted: {}", p.line, p.column, p.message);
+            }
+        }
+        if args.check {
+            if out != text {
+                println!("{name}");
+                code = ExitCode::FAILURE;
+            }
+        } else if args.write {
+            if out != text {
+                std::fs::write(name, out).map_err(|e| format!("{name}: {e}"))?;
+            }
+        } else {
+            io::stdout().lock().write_all(&out).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(code)
+}
+
+fn main() -> ExitCode {
+    // Deeply nested SQL needs more stack than the main thread has on Windows.
+    let worker = std::thread::Builder::new().stack_size(16 << 20).spawn(run);
+    match worker.map(|w| w.join()) {
+        Ok(Ok(Ok(code))) => code,
+        Ok(Ok(Err(message))) => {
+            eprintln!("renkov: {message}");
+            ExitCode::from(2)
+        }
+        _ => ExitCode::from(2),
+    }
+}

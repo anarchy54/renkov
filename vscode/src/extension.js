@@ -1,0 +1,116 @@
+// @ts-check
+"use strict";
+
+const vscode = require("vscode");
+const { Renkov, difference } = require("./renkov");
+
+/** @param {vscode.ExtensionContext} context */
+function activate(context) {
+  /** @type {Promise<Renkov> | undefined} */
+  let loading;
+  const load = () =>
+    (loading ??= Promise.resolve(
+      vscode.workspace.fs.readFile(vscode.Uri.joinPath(context.extensionUri, "renkov.wasm")),
+    ).then((bytes) => Renkov.load(bytes)));
+
+  const diagnostics = vscode.languages.createDiagnosticCollection("renkov");
+
+  /**
+   * @param {vscode.TextDocument} document
+   * @param {vscode.CancellationToken} token
+   * @param {vscode.Range} [range]
+   */
+  async function format(document, token, range) {
+    const renkov = await load();
+    if (token.isCancellationRequested) {
+      return [];
+    }
+    const config = vscode.workspace.getConfiguration("renkov", document);
+    const text = document.getText();
+    const result = renkov.format(
+      text,
+      {
+        "line-width": config.get("lineWidth", 100),
+        "indent-width": config.get("indentWidth", 4),
+        "use-tabs": config.get("useTabs", false),
+        "keyword-case": config.get("keywordCase", "upper"),
+        "type-case": config.get("typeCase", "upper"),
+        "function-case": config.get("functionCase", "preserve"),
+        "comma-style": config.get("commaStyle", "trailing"),
+      },
+      range && { start: document.offsetAt(range.start), end: document.offsetAt(range.end) },
+    );
+    if (config.get("showProblems", true) && result.problems.length > 0) {
+      report(document, text, result);
+    } else {
+      diagnostics.delete(document.uri);
+    }
+    if (result.text === text) {
+      return [];
+    }
+    const edit = difference(text, result.text);
+    return [
+      vscode.TextEdit.replace(
+        new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)),
+        edit.text,
+      ),
+    ];
+  }
+
+  /**
+   * @param {vscode.TextDocument} document
+   * @param {string} text
+   * @param {{ text: string, problems: import("./renkov").Problem[] }} result
+   */
+  function report(document, text, result) {
+    const show = () => {
+      diagnostics.set(
+        document.uri,
+        result.problems.map((p) => {
+          const diagnostic = new vscode.Diagnostic(
+            new vscode.Range(document.positionAt(p.start), document.positionAt(p.end)),
+            `Not formatted: ${p.message}`,
+            vscode.DiagnosticSeverity.Warning,
+          );
+          diagnostic.source = "renkov";
+          return diagnostic;
+        }),
+      );
+    };
+    if (result.text === text) {
+      show();
+      return;
+    }
+    // The positions are those in the formatted text, so wait until it is there.
+    const wait = vscode.workspace.onDidChangeTextDocument((e) => {
+      if (e.document === document && e.contentChanges.length > 0) {
+        wait.dispose();
+        if (document.getText() === result.text) {
+          show();
+        }
+      }
+    });
+    setTimeout(() => wait.dispose(), 5000);
+  }
+
+  context.subscriptions.push(
+    diagnostics,
+    vscode.languages.registerDocumentFormattingEditProvider("sql", {
+      provideDocumentFormattingEdits: (document, _options, token) => format(document, token),
+    }),
+    vscode.languages.registerDocumentRangeFormattingEditProvider("sql", {
+      provideDocumentRangeFormattingEdits: (document, range, _options, token) =>
+        format(document, token, range),
+    }),
+    vscode.workspace.onDidChangeTextDocument((e) => {
+      if (e.contentChanges.length > 0) {
+        diagnostics.delete(e.document.uri);
+      }
+    }),
+    vscode.workspace.onDidCloseTextDocument((document) => diagnostics.delete(document.uri)),
+  );
+  // Have it ready for the first save.
+  load().catch((e) => console.error("renkov", e));
+}
+
+module.exports = { activate };

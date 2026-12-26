@@ -5,6 +5,9 @@
 //! would not consist of the same tokens and comments. Formatting can therefore
 //! change white space and the case of keywords, but never the meaning.
 
+#[cfg(test)]
+mod tests;
+
 mod keywords;
 mod lexer;
 mod parser;
@@ -99,6 +102,8 @@ pub struct Problem {
     /// Byte offsets of the unexpected token.
     pub start: usize,
     pub end: usize,
+    /// Byte offset of the same token in the formatted text.
+    pub formatted_start: usize,
     /// 1-based position; the column counts characters.
     pub line: usize,
     pub column: usize,
@@ -235,9 +240,8 @@ impl<'a> Formatter<'a> {
                     problem = Some((found, self.describe(found, expected)));
                 }
             }
-            if let Some((at, message)) = problem {
+            if problem.is_some() {
                 body.extend_from_slice(&self.text[first.start as usize..end]);
-                self.report(at, message);
             }
 
             let multiline = body.contains(&b'\n');
@@ -248,6 +252,9 @@ impl<'a> Formatter<'a> {
             }
             let blank = previous_multiline || multiline;
             self.lead_comments(first, lead, !keep, start > 0 && blank);
+            if let Some((at, message)) = problem {
+                self.report(at, message, self.out.len() + (tokens[at].start - first.start) as usize);
+            }
             self.out.extend_from_slice(&body);
             previous_multiline = multiline;
             source_end = end;
@@ -391,6 +398,9 @@ impl<'a> Formatter<'a> {
         if expected.is_empty() {
             return String::new();
         }
+        if expected == parser::TOO_DEEP {
+            return expected.to_owned();
+        }
         let t = &self.lexed.tokens[at];
         match t.kind {
             Kind::Eof => format!("unexpected end, expected {expected}"),
@@ -404,7 +414,7 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    fn report(&mut self, at: usize, message: String) {
+    fn report(&mut self, at: usize, message: String, formatted_start: usize) {
         if message.is_empty() {
             return;
         }
@@ -414,6 +424,7 @@ impl<'a> Formatter<'a> {
         self.problems.push(Problem {
             start: t.start as usize,
             end: (t.end as usize).min(t.start as usize + 200),
+            formatted_start,
             line: before.iter().filter(|b| **b == b'\n').count() + 1,
             column: before[line_start..].iter().filter(|b| **b & 0xc0 != 0x80).count() + 1,
             message,
