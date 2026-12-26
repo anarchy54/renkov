@@ -1,0 +1,367 @@
+//! Turns the parser's flat command stream into text.
+//!
+//! The layout model is the usual one (groups that are printed on one line if they
+//! fit and are broken otherwise), but commands live in one flat vector. All widths
+//! come from prefix sums, so printing is linear in the number of commands.
+
+use crate::lexer::{Comment, Token};
+use crate::{Case, Options};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Cmd {
+    Nop,
+    /// Token text.
+    Tok(u32, Case),
+    /// A block comment inside a line.
+    Inline(u32),
+    /// A comment that is held back until the next line break.
+    Trail(u32),
+    /// A comment that has its own line.
+    Own(u32),
+    Space,
+    /// Space, or a line break if the group is broken.
+    Line,
+    /// Nothing, or a line break if the group is broken.
+    Soft,
+    /// Always a line break; breaks all groups around it.
+    Hard,
+    /// Line break plus an empty line.
+    Blank,
+    /// Space, or a line break if the text up to the next `Pack` does not fit.
+    Pack,
+    /// Start of a group; `end` is the index of its `GroupEnd`.
+    Group { end: u32, force: bool },
+    GroupEnd,
+    /// Like `Pack` for the commands up to `end`, which are indented after a break.
+    Wrap { end: u32 },
+    WrapEnd,
+    /// Like `Wrap`, but breaks exactly if the group closed just before was broken.
+    Follow,
+    Indent,
+    Dedent,
+}
+
+/// Scratch memory, reused between statements.
+#[derive(Default)]
+pub struct Printer {
+    width: Vec<u32>,
+    hard: Vec<u32>,
+    trail: Vec<u32>,
+    next_break: Vec<u32>,
+    prev_break: Vec<u32>,
+    modes: Vec<bool>,
+    wraps: Vec<bool>,
+    pending: Vec<u32>,
+}
+
+pub struct Source<'a> {
+    pub text: &'a [u8],
+    pub tokens: &'a [Token],
+    pub comments: &'a [Comment],
+}
+
+/// Display width. Korean, Chinese and Japanese characters take two columns.
+fn text_width(s: &[u8]) -> u32 {
+    let mut w = 0;
+    let mut i = 0;
+    while i < s.len() {
+        match s[i] {
+            b'\n' => return w,
+            0x00..=0x7f => {
+                w += 1;
+                i += 1;
+            }
+            0xc0..=0xdf => {
+                w += 1;
+                i += 2;
+            }
+            // U+1100 (Hangul Jamo) and U+2E80 up to U+FFFF.
+            b @ 0xe0..=0xef => {
+                w += if b >= 0xe3 || b == 0xe1 && s.get(i + 1) == Some(&0x84) { 2 } else { 1 };
+                i += 3;
+            }
+            0xf0..=0xff => {
+                w += 2;
+                i += 4;
+            }
+            _ => i += 1,
+        }
+    }
+    w
+}
+
+struct Out<'o> {
+    buf: &'o mut Vec<u8>,
+    col: u32,
+    /// Indentation level to write before the next text.
+    bol: Option<u32>,
+    newline: &'static [u8],
+    opts: &'o Options,
+}
+
+impl Out<'_> {
+    fn indent_width(&self, level: u32) -> u32 {
+        level * self.opts.indent_width
+    }
+
+    fn start(&mut self) {
+        if let Some(level) = self.bol.take() {
+            if self.opts.use_tabs {
+                self.buf.resize(self.buf.len() + level as usize, b'\t');
+            } else {
+                self.buf.resize(self.buf.len() + self.indent_width(level) as usize, b' ');
+            }
+        }
+    }
+
+    fn text(&mut self, s: &[u8], case: Case) {
+        self.start();
+        let from = self.buf.len();
+        self.buf.extend_from_slice(s);
+        match case {
+            Case::Upper => self.buf[from..].make_ascii_uppercase(),
+            Case::Lower => self.buf[from..].make_ascii_lowercase(),
+            Case::Preserve => {}
+        }
+        if let Some(nl) = s.iter().rposition(|b| *b == b'\n') {
+            self.col = text_width(&s[nl + 1..]);
+        } else {
+            self.col += text_width(s);
+        }
+    }
+
+    fn space(&mut self) {
+        if self.bol.is_none() {
+            self.buf.push(b' ');
+            self.col += 1;
+        }
+    }
+
+    fn newline(&mut self, level: u32) {
+        if self.bol.is_none() {
+            while self.buf.last() == Some(&b' ') {
+                self.buf.pop();
+            }
+            self.buf.extend_from_slice(self.newline);
+        }
+        self.bol = Some(level);
+        self.col = self.indent_width(level);
+    }
+}
+
+impl Printer {
+    fn measure(&mut self, cmds: &[Cmd], src: &Source) {
+        let n = cmds.len();
+        for v in [&mut self.width, &mut self.hard, &mut self.trail, &mut self.next_break, &mut self.prev_break] {
+            v.clear();
+            v.resize(n + 1, 0);
+        }
+        let (mut w, mut h, mut t, mut last) = (0, 0, 0, 0);
+        for (i, c) in cmds.iter().enumerate() {
+            self.width[i] = w;
+            self.hard[i] = h;
+            self.trail[i] = t;
+            self.prev_break[i] = last;
+            match *c {
+                Cmd::Tok(k, _) => {
+                    let t = &src.tokens[k as usize];
+                    w += text_width(&src.text[t.start as usize..t.end as usize]);
+                }
+                Cmd::Inline(k) => {
+                    let c = &src.comments[k as usize];
+                    w += text_width(&src.text[c.start as usize..c.end as usize]);
+                }
+                Cmd::Space | Cmd::Follow => w += 1,
+                Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } => {
+                    w += 1;
+                    last = i as u32;
+                }
+                Cmd::Soft => last = i as u32,
+                Cmd::Hard | Cmd::Blank | Cmd::Own(_) => {
+                    h += 1;
+                    last = i as u32;
+                }
+                Cmd::Group { force: true, .. } => h += 1,
+                Cmd::Trail(_) => t += 1,
+                _ => {}
+            }
+        }
+        self.width[n] = w;
+        self.hard[n] = h;
+        self.trail[n] = t;
+        self.prev_break[n] = last;
+        let mut next = n as u32;
+        self.next_break[n] = next;
+        for i in (0..n).rev() {
+            if matches!(
+                cmds[i],
+                Cmd::Line | Cmd::Soft | Cmd::Pack | Cmd::Wrap { .. } | Cmd::Hard | Cmd::Blank | Cmd::Own(_)
+            ) {
+                next = i as u32;
+            }
+            self.next_break[i] = next;
+        }
+    }
+
+    /// Width from command `from` through the first possible break at or after `to`.
+    fn span(&self, from: usize, to: usize) -> u32 {
+        self.width[self.next_break[to] as usize] - self.width[from]
+    }
+
+    fn must_break(&self, from: usize, to: usize) -> bool {
+        // A `--` comment ends the line, so a later break in the group has to be real.
+        let last = self.prev_break[to] as usize;
+        self.hard[to] > self.hard[from] || last > from && self.trail[last] > self.trail[from]
+    }
+
+    fn flush(&mut self, out: &mut Out, src: &Source, level: u32) {
+        for (n, k) in std::mem::take(&mut self.pending).into_iter().enumerate() {
+            let c = &src.comments[k as usize];
+            if n > 0 {
+                out.newline(level);
+            }
+            out.space();
+            out.text(&src.text[c.start as usize..c.end as usize], Case::Preserve);
+        }
+    }
+
+    /// Prints `cmds` at indentation 0, appending to `buf`.
+    pub fn print(
+        &mut self,
+        cmds: &[Cmd],
+        src: &Source,
+        opts: &Options,
+        newline: &'static [u8],
+        buf: &mut Vec<u8>,
+    ) {
+        self.measure(cmds, src);
+        self.modes.clear();
+        self.wraps.clear();
+        self.pending.clear();
+        let max = opts.line_width;
+        let mut level = 0u32;
+        let mut out = Out { buf, col: 0, bol: Some(0), newline, opts };
+        // Whether the innermost group is broken.
+        let mut broken = true;
+        let mut last_broken = false;
+
+        for (i, c) in cmds.iter().enumerate() {
+            let brk = match *c {
+                Cmd::Nop => false,
+                Cmd::Tok(k, case) => {
+                    let t = &src.tokens[k as usize];
+                    out.text(&src.text[t.start as usize..t.end as usize], case);
+                    false
+                }
+                Cmd::Inline(k) => {
+                    let c = &src.comments[k as usize];
+                    out.text(&src.text[c.start as usize..c.end as usize], Case::Preserve);
+                    false
+                }
+                Cmd::Trail(k) => {
+                    self.pending.push(k);
+                    false
+                }
+                Cmd::Own(k) => {
+                    if out.bol.is_none() || !self.pending.is_empty() {
+                        self.flush(&mut out, src, level);
+                        out.newline(level);
+                    }
+                    let c = &src.comments[k as usize];
+                    out.text(&src.text[c.start as usize..c.end as usize], Case::Preserve);
+                    true
+                }
+                Cmd::Space => {
+                    out.space();
+                    false
+                }
+                Cmd::Line => {
+                    if !broken {
+                        out.space();
+                    }
+                    broken
+                }
+                Cmd::Soft => broken,
+                Cmd::Hard => true,
+                Cmd::Blank => {
+                    self.flush(&mut out, src, level);
+                    out.newline(level);
+                    out.buf.extend_from_slice(newline);
+                    false
+                }
+                Cmd::Pack => {
+                    let b = broken && (!self.pending.is_empty() || out.col + self.span(i, i + 1) > max);
+                    if !b {
+                        out.space();
+                    }
+                    b
+                }
+                Cmd::Group { end, force } => {
+                    self.modes.push(broken);
+                    if broken {
+                        broken = force
+                            || self.must_break(i, end as usize)
+                            || out.col + self.span(i, end as usize) > max;
+                    }
+                    false
+                }
+                Cmd::GroupEnd => {
+                    last_broken = broken;
+                    broken = self.modes.pop().unwrap_or(true);
+                    false
+                }
+                Cmd::Follow => {
+                    let b = broken && (last_broken || !self.pending.is_empty());
+                    self.wraps.push(b);
+                    if b {
+                        level += 1;
+                    } else {
+                        out.space();
+                    }
+                    b
+                }
+                Cmd::Wrap { end } => {
+                    let mut b = false;
+                    if broken {
+                        let end = end as usize;
+                        let whole = self.span(i, end);
+                        if !self.pending.is_empty() {
+                            b = true;
+                        } else if self.must_break(i, end) {
+                            b = out.col + self.span(i, i + 1) > max;
+                        } else if out.col + whole > max {
+                            let fits_below = out.indent_width(level + 1) + whole - 1 <= max;
+                            b = fits_below || out.col + self.span(i, i + 1) > max;
+                        }
+                    }
+                    self.wraps.push(b);
+                    if b {
+                        level += 1;
+                    } else {
+                        out.space();
+                    }
+                    b
+                }
+                Cmd::WrapEnd => {
+                    if self.wraps.pop() == Some(true) {
+                        level -= 1;
+                    }
+                    false
+                }
+                Cmd::Indent => {
+                    level += 1;
+                    false
+                }
+                Cmd::Dedent => {
+                    level -= 1;
+                    false
+                }
+            };
+            if brk {
+                self.flush(&mut out, src, level);
+                out.newline(level);
+            }
+        }
+        self.flush(&mut out, src, level);
+    }
+}

@@ -1,0 +1,13 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>renkov</groupId>
+  <artifactId>verify</artifactId>
+  <version>1</version>
+  <dependencies>
+    <dependency>
+      <groupId>io.trino</groupId>
+      <artifactId>trino-parser</artifactId>
+      <version>484</version>
+    </dependency>
+  </dependencies>
+</project>

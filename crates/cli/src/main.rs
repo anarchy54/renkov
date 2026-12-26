@@ -1,0 +1,1 @@
+fn main(){ use std::io::*; let mut s=String::new(); stdin().read_to_string(&mut s).unwrap(); let r=renkov_core::format(&s,&Default::default()); print!("{}",r.text); for p in r.problems {eprintln!("{p:?}")} }
