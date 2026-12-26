@@ -33,7 +33,7 @@ FROM a;
 
 ## VS Code
 
-1. `renkov.vsix`를 받습니다.
+1. [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov.vsix`를 받습니다.
 2. 확장 화면의 `…` 메뉴에서 **VSIX에서 설치...** 를 선택합니다. 또는 `code --install-extension renkov.vsix`
 
 설치하면 `.sql` 파일을 저장할 때 자동으로 포맷됩니다. 따로 설정할 것은 없습니다. 자동 포맷을 끄려면 설정에 다음을 넣습니다.
@@ -57,7 +57,7 @@ FROM a;
 
 ## DBeaver
 
-1. 운영체제에 맞는 `renkov` 실행 파일을 받아 원하는 폴더에 둡니다.
+1. [릴리즈](https://github.com/anarchy54/renkov/releases)에서 운영체제에 맞는 zip을 받아 원하는 폴더에 풉니다.
 2. DBeaver 설정(Preferences)에서 **Editors > SQL Editor > Formatting** 으로 갑니다.
 3. **Formatter(포맷터)** 를 `External formatter`로 바꿉니다.
 4. **Command line(명령줄)** 에 실행 파일 경로를 **큰따옴표로 감싸서** 넣습니다. 따옴표가 없으면 DBeaver가 Windows 경로의 `\t`, `\n`을 잘못 읽습니다.
@@ -100,7 +100,7 @@ cargo build --release -p renkov-cli
 cd vscode && npm install && npm run package && npm test
 ```
 
-`v0.1.0` 같은 태그를 푸시하면 GitHub Actions가 모든 플랫폼의 파일을 만들어 릴리스에 올립니다.
+[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.1.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 모든 플랫폼의 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다.
 
 ### Trino 공식 파서로 검증하기
 
