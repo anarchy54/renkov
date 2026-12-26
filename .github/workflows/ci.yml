@@ -33,13 +33,34 @@ jobs:
           name: vscode
           path: vscode/renkov.vsix
 
+  dbeaver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - name: Build
+        run: |
+          cargo build --profile jar --target wasm32-unknown-unknown -p renkov-wasm
+          mvn -q -B -f dbeaver/pom.xml package
+          python3 dbeaver/package.py
+      - name: Check
+        run: |
+          for f in testdata/*.in.sql; do
+            java -jar dbeaver/target/renkov-dbeaver.jar < "$f" | diff - "${f%.in.sql}.out.sql"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dbeaver
+          path: |
+            dbeaver/target/renkov-dbeaver.zip
+            dbeaver/target/renkov-dbeaver.jar
+
   cli:
     strategy:
       matrix:
         include:
-          - { os: windows-latest, name: windows-x64, targets: x86_64-pc-windows-msvc }
-          - { os: macos-latest, name: macos-universal, targets: aarch64-apple-darwin x86_64-apple-darwin }
-          - { os: ubuntu-latest, name: linux-x64, targets: x86_64-unknown-linux-musl }
+          - { os: windows-latest, name: windows-x64, target: x86_64-pc-windows-msvc, exe: .exe }
+          - { os: ubuntu-latest, name: linux-x64, target: x86_64-unknown-linux-musl }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -49,16 +70,12 @@ jobs:
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add ${{ matrix.targets }}
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add ${{ matrix.target }}
       - name: Build
         run: |
           mkdir dist
-          for t in ${{ matrix.targets }}; do cargo build --release -p renkov-cli --target $t; done
-          case "$RUNNER_OS" in
-            Windows) cp target/x86_64-pc-windows-msvc/release/renkov.exe dist/ ;;
-            macOS) lipo -create -output dist/renkov target/*-apple-darwin/release/renkov && codesign --force --sign - dist/renkov ;;
-            Linux) cp target/${{ matrix.targets }}/release/renkov dist/ ;;
-          esac
+          cargo build --release -p renkov-cli --target ${{ matrix.target }}
+          cp target/${{ matrix.target }}/release/renkov${{ matrix.exe }} dist/
       - name: Check
         run: |
           for f in testdata/*.in.sql; do
@@ -71,7 +88,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, cli]
+    needs: [test, dbeaver, cli]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -85,7 +102,7 @@ jobs:
           # The release already exists if the tag was made on the releases page.
           gh release view "$GITHUB_REF_NAME" > /dev/null ||
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "renkov $GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" --clobber vscode/renkov.vsix renkov-*.zip
+          gh release upload "$GITHUB_REF_NAME" --clobber vscode/renkov.vsix dbeaver/* renkov-*.zip
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

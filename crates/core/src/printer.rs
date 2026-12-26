@@ -114,6 +114,7 @@ impl Out<'_> {
         }
     }
 
+    #[inline(never)]
     fn text(&mut self, s: &[u8], case: Case) {
         self.start();
         let from = self.buf.len();
@@ -150,6 +151,7 @@ impl Out<'_> {
 }
 
 impl Printer {
+    #[inline(never)]
     fn measure(&mut self, cmds: &[Cmd], src: &Source) {
         let n = cmds.len();
         for v in [&mut self.width, &mut self.hard, &mut self.trail, &mut self.next_break, &mut self.prev_break] {
@@ -214,6 +216,7 @@ impl Printer {
         self.hard[to] > self.hard[from] || last > from && self.trail[last] > self.trail[from]
     }
 
+    #[inline(never)]
     fn flush(&mut self, out: &mut Out, src: &Source, level: u32) {
         for (n, k) in std::mem::take(&mut self.pending).into_iter().enumerate() {
             let c = &src.comments[k as usize];
@@ -226,6 +229,9 @@ impl Printer {
     }
 
     /// Prints `cmds` at indentation 0, appending to `buf`.
+    // Not inlined, like the others here, to keep functions small enough for Java's
+    // compiler (see the `jar` profile).
+    #[inline(never)]
     pub fn print(
         &mut self,
         cmds: &[Cmd],

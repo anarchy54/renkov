@@ -362,6 +362,7 @@ impl<'a> Formatter<'a> {
     }
 
     /// Checks that `body` consists of the tokens `from..to` and their comments.
+    #[inline(never)]
     fn same_tokens(&self, body: &[u8], from: usize, to: usize, comments_to: u32) -> bool {
         let old = &self.lexed.tokens[from..to];
         let new = lexer::lex(body);

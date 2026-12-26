@@ -1,6 +1,6 @@
 # renkov
 
-Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly)과 명령줄 프로그램(DBeaver용)이 함께 씁니다.
+Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다.
 
 - **Trino 문법 전체를 대상으로 합니다.** SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
 - **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자만 바꿉니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
@@ -57,23 +57,32 @@ FROM a;
 
 ## DBeaver
 
-1. [릴리즈](https://github.com/anarchy54/renkov/releases)에서 운영체제에 맞는 zip을 받아 원하는 폴더에 풉니다.
-2. DBeaver 설정(Preferences)에서 **Editors > SQL Editor > Formatting** 으로 갑니다.
-3. **Formatter(포맷터)** 를 `External formatter`로 바꿉니다.
-4. **Command line(명령줄)** 에 실행 파일 경로를 **큰따옴표로 감싸서** 넣습니다. 따옴표가 없으면 DBeaver가 Windows 경로의 `\t`, `\n`을 잘못 읽습니다.
-   - Windows: `"C:\tools\renkov.exe"`
-   - macOS, Linux: `"/Users/me/bin/renkov"`
-5. **Use temp file(임시 파일 사용)** 은 끈 상태로 둡니다.
+플러그인으로 설치합니다. exe나 DLL이 없는 순수 Java 플러그인이라 Windows, macOS, Linux에서 같은 파일을 씁니다. DBeaver 26.3에서 설치와 동작을 확인했습니다.
+
+1. [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov-dbeaver.zip`을 받습니다. 압축은 풀지 않습니다.
+2. DBeaver 메뉴에서 **Help > Install New Software...** 를 열고 **Add... > Archive...** 로 zip을 고릅니다.
+3. `renkov`에 체크합니다. 회사 네트워크에서 외부 접속이 막혀 있으면 아래쪽 **Contact all update sites...** 의 체크를 끕니다.
+4. **Next**, **Finish** 를 차례로 누릅니다. 플러그인에 서명이 없으므로 신뢰할지 묻는 창이 나옵니다. **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다.
+5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** 에서 **Formatter** 를 `Renkov (Trino)`로 바꿉니다.
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
-옵션은 명령줄 뒤에 붙입니다. 예: `"C:\tools\renkov.exe" --keyword-case lower --comma-style leading`
+옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 적습니다. 이름은 `renkov --help`에 나오는 것과 같습니다.
 
-macOS에서 "확인되지 않은 개발자" 경고가 나오면 터미널에서 한 번 실행합니다.
-
-```sh
-xattr -d com.apple.quarantine /Users/me/bin/renkov && chmod +x /Users/me/bin/renkov
+```properties
+line-width=120
+keyword-case=lower
+comma-style=leading
 ```
+
+### 플러그인을 설치할 수 없을 때
+
+`External formatter`로도 쓸 수 있습니다. **Command line** 에 다음 중 하나를 넣고 **Use temp file** 은 끈 상태로 둡니다. 경로는 **큰따옴표로 감싸야** 합니다. 따옴표가 없으면 DBeaver가 Windows 경로의 `\t`, `\n`을 잘못 읽습니다.
+
+- 릴리즈의 `renkov-dbeaver.jar`를 DBeaver에 들어 있는 Java로 실행: `"C:\Program Files\DBeaver\jre\bin\java.exe" -jar "C:\tools\renkov-dbeaver.jar"`
+- 릴리즈의 Windows, Linux용 실행 파일: `"C:\tools\renkov.exe"`
+
+옵션은 뒤에 붙입니다. 예: `--keyword-case lower --comma-style leading`
 
 ## 명령줄
 
@@ -90,17 +99,20 @@ renkov --help
 | --- | --- |
 | `crates/core` | 토크나이저, 파서, 출력기 (외부 의존성 없음) |
 | `crates/cli` | 명령줄 프로그램 |
-| `crates/wasm` | VS Code 확장에 들어가는 WebAssembly |
+| `crates/wasm` | VS Code 확장과 DBeaver 플러그인에 들어가는 WebAssembly |
 | `vscode` | VS Code 확장 |
+| `dbeaver` | DBeaver 플러그인. 빌드할 때 [Chicory](https://chicory.dev)가 WebAssembly를 Java 바이트코드로 바꿉니다 |
 | `tools/verify` | Trino 공식 파서를 이용한 검증 |
 
 ```sh
 cargo test                               # UPDATE=1을 주면 testdata의 기대 결과를 다시 씁니다
 cargo build --release -p renkov-cli
-cd vscode && npm install && npm run package && npm test
+(cd vscode && npm install && npm run package && npm test)
+cargo build --profile jar --target wasm32-unknown-unknown -p renkov-wasm
+mvn -f dbeaver/pom.xml package && python3 dbeaver/package.py   # JDK 11 이상
 ```
 
-[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.1.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 모든 플랫폼의 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다.
+[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.2.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 VS Code 확장, DBeaver 플러그인, Windows와 Linux 실행 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다.
 
 ### Trino 공식 파서로 검증하기
 
