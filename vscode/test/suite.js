@@ -27,14 +27,25 @@ exports.run = async () => {
   const editor = vscode.workspace.getConfiguration("editor", document);
   assert.equal(editor.get("formatOnSave"), true);
   assert.equal(editor.get("defaultFormatter"), "anarchy54.renkov");
-  // The window learns about the formatter a moment after it was activated.
-  await sleep(1000);
-  await type(document, " ");
-  await document.save();
-  assert.equal(
-    document.getText(),
-    "SELECT\n    a,\n    b\nFROM t\nWHERE\n    x = 1\n    AND y = 2;\n",
-  );
+  const [edit] = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider", document.uri, {});
+  assert.ok(edit);
+
+  // VS Code itself runs nothing on save, no matter which formatter is installed, until
+  // its window is completely up. That can take a few seconds on a busy machine.
+  const formatted = "SELECT\n    a,\n    b\nFROM t\nWHERE\n    x = 1\n    AND y = 2;\n";
+  const start = Date.now();
+  do {
+    assert.ok(Date.now() - start < 30000, "saving does not format");
+    await type(document, " ");
+    await document.save();
+  } while (document.getText() !== formatted);
+  console.log(`formatted on save after ${Date.now() - start} ms`);
+  // From then on every save has to work.
+  for (let i = 0; i < 30; i++) {
+    await type(document, " ");
+    await document.save();
+    assert.equal(document.getText(), formatted, `save ${i}`);
+  }
   assert.equal(document.isDirty, false);
 
   // Broken statements are kept and marked.
