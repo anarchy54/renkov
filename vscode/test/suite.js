@@ -24,6 +24,11 @@ exports.run = async () => {
   const document = await open("a.sql", "select a,b from t where x=1 and y=2;\n");
   assert.equal(document.languageId, "sql");
   await vscode.extensions.getExtension("anarchy54.renkov").activate();
+  const editor = vscode.workspace.getConfiguration("editor", document);
+  assert.equal(editor.get("formatOnSave"), true);
+  assert.equal(editor.get("defaultFormatter"), "anarchy54.renkov");
+  const direct = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider", document.uri, {});
+  assert.ok(direct.length > 0);
   await type(document, " ");
   await document.save();
   assert.equal(

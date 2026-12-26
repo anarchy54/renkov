@@ -5,7 +5,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** WebAssembly memory never shrinks, so a huge file costs a new instance. */
-const MAX_IDLE_MEMORY = 32 * 1024 * 1024;
+const MAX_IDLE_MEMORY = 16 * 1024 * 1024;
 
 /**
  * @typedef {{ start: number, end: number, message: string }} Problem Offsets in the formatted text.

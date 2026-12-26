@@ -111,7 +111,7 @@ WHERE
 
 CREATE FUNCTION p(x INT)
 RETURNS INT
-LANGUAGE PYTHON
+LANGUAGE python
 WITH (handler = 'h')
 AS $$
 def h(x):

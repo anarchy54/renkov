@@ -847,7 +847,9 @@ impl<'a> Parser<'a> {
                 self.sp();
                 return self.query_in_parens(false);
             }
+            // Without a field it is a type constructor like `DATE '..'`.
             INTERVAL if next.kind == Kind::Str
+                && (self.is_at(2, UESCAPE) || self.any_at(2, &[YEAR, MONTH, DAY, HOUR, MINUTE, SECOND]))
                 || (self.is_op(next, "-") || self.is_op(next, "+")) && self.at(2).kind == Kind::Str =>
             {
                 self.key();
@@ -857,9 +859,6 @@ impl<'a> Parser<'a> {
                 }
                 self.string()?;
                 self.sp();
-                if !self.any(&[YEAR, MONTH, DAY, HOUR, MINUTE, SECOND]) {
-                    return Ok(());
-                }
                 return self.interval_qualifier();
             }
             DOUBLE if next.kw == PRECISION && self.at(2).kind == Kind::Str => {
@@ -3080,8 +3079,8 @@ impl<'a> Parser<'a> {
                 LANGUAGE => {
                     self.push(Cmd::Hard);
                     self.key();
-                    self.sp();
-                    self.tok(self.opts.keyword_case);
+                    // The name of the language is an identifier.
+                    self.sp_name()?;
                 }
                 NOT | DETERMINISTIC => {
                     self.push(Cmd::Hard);
