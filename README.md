@@ -63,7 +63,7 @@ FROM a;
 2. DBeaver 메뉴에서 **Help > Install New Software...** 를 열고 **Add... > Archive...** 로 zip을 고릅니다.
 3. `renkov`에 체크합니다. 회사 네트워크에서 외부 접속이 막혀 있으면 아래쪽 **Contact all update sites...** 의 체크를 끕니다.
 4. **Next**, **Finish** 를 차례로 누릅니다. 플러그인에 서명이 없으므로 신뢰할지 묻는 창이 나옵니다. **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다.
-5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** 에서 **Formatter** 를 `Renkov (Trino)`로 바꿉니다.
+5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** 에서 **Formatter** 를 `Renkov (trino)`로 바꿉니다. 커서가 있는 쿼리만이 아니라 스크립트 전체를 포맷하려면 **Format active query only** 의 체크를 끕니다.
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
