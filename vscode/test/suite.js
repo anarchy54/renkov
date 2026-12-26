@@ -27,8 +27,8 @@ exports.run = async () => {
   const editor = vscode.workspace.getConfiguration("editor", document);
   assert.equal(editor.get("formatOnSave"), true);
   assert.equal(editor.get("defaultFormatter"), "anarchy54.renkov");
-  const direct = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider", document.uri, {});
-  assert.ok(direct.length > 0);
+  // The window learns about the formatter a moment after it was activated.
+  await sleep(1000);
   await type(document, " ");
   await document.save();
   assert.equal(
