@@ -57,7 +57,7 @@ FROM a;
 
 ## DBeaver
 
-플러그인으로 설치합니다. exe나 DLL이 없는 순수 Java 플러그인이라 Windows, macOS, Linux에서 같은 파일을 씁니다. DBeaver 26.3에서 설치와 동작을 확인했습니다.
+플러그인으로 설치합니다. exe나 DLL이 없는 순수 Java 플러그인입니다. DBeaver 26.3에서 설치와 동작을 확인했습니다.
 
 1. [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov-dbeaver.zip`을 받습니다. 압축은 풀지 않습니다.
 2. DBeaver 메뉴에서 **Help > Install New Software...** 를 열고 **Add... > Archive...** 로 zip을 고릅니다.
@@ -80,7 +80,7 @@ comma-style=leading
 `External formatter`로도 쓸 수 있습니다. **Command line** 에 다음 중 하나를 넣고 **Use temp file** 은 끈 상태로 둡니다. 경로는 **큰따옴표로 감싸야** 합니다. 따옴표가 없으면 DBeaver가 Windows 경로의 `\t`, `\n`을 잘못 읽습니다.
 
 - 릴리즈의 `renkov-dbeaver.jar`를 DBeaver에 들어 있는 Java로 실행: `"C:\Program Files\DBeaver\jre\bin\java.exe" -jar "C:\tools\renkov-dbeaver.jar"`
-- 릴리즈의 Windows, Linux용 실행 파일: `"C:\tools\renkov.exe"`
+- 릴리즈의 `renkov-windows-x64.zip`에 든 실행 파일: `"C:\tools\renkov.exe"`
 
 옵션은 뒤에 붙입니다. 예: `--keyword-case lower --comma-style leading`
 
@@ -112,7 +112,7 @@ cargo build --profile jar --target wasm32-unknown-unknown -p renkov-wasm
 mvn -f dbeaver/pom.xml package && python3 dbeaver/package.py   # JDK 11 이상
 ```
 
-[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.2.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 VS Code 확장, DBeaver 플러그인, Windows와 Linux 실행 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다.
+[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.2.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 VS Code 확장, DBeaver 플러그인, Windows 실행 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다.
 
 ### Trino 공식 파서로 검증하기
 
