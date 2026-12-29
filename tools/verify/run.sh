@@ -19,7 +19,7 @@ java -cp "$cp" Verify filter "$tmp/candidates" "$tmp/0"
 for seed in 1 2 3; do python3 mutate.py "$tmp/0" $seed > "$tmp/$seed"; done
 
 # All options that are on by default turned off, and the other way round.
-off="add-as=false indent-functions=false standard-operators=false break-all-then=false"
+off="add-as=false indent-functions=false standard-operators=false break-all-then=false break-closing-then=true break-operators=false"
 for name in select from where case lists with subqueries values conditions when parentheses alias return merge set columns properties \
   table-functions functions; do
   off="$off break-$name=false"

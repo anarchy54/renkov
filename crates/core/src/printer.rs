@@ -54,22 +54,29 @@ pub enum Cmd {
     WrapEnd,
     /// Space, or a line break if the group closed just before was broken or if what is up to
     /// `end` does not fit on the rest of the line. What follows is indented if
-    /// `indent` is set.
-    Follow { end: u32, indent: bool },
-    /// Start of a branch of a CASE expression, with the index of its `Follow` and of the
-    /// next `Branch`, or 0. If one of them does not fit on one line, all are broken.
-    Branch { follow: u32, next: u32, kind: Branch },
+    /// `indent` is set. `case` is the same for all branches of a CASE expression, else 0:
+    /// if one of them is broken here, all are.
+    Follow { end: u32, indent: bool, after: After, case: u32 },
+    /// In front of the first operator of `a + b + ..`; `end` is the last one. Its `Wrap`s
+    /// are all broken if the rest does not fit.
+    Chain { end: u32 },
     Indent,
     Dedent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Branch {
-    First,
-    Next,
-    /// Is broken like the others, but does not make them break.
+pub enum After {
+    /// `THEN value` behind the condition. It stays there if that ends with a closing
+    /// parenthesis on a line of its own.
+    Condition,
+    /// The value behind `THEN`.
+    Then,
+    /// The value behind `ELSE` or `RETURN`, which does not make the branches break.
     Else,
 }
+
+/// A branch that is broken makes nested ones narrower, so that one pass can be too few.
+const MAX_PASSES: usize = 10;
 
 /// See `Cmd::Wrap`.
 pub const STAYS: u32 = u32::MAX;
@@ -127,7 +134,7 @@ pub fn flat_width(cmds: &[Cmd], src: &Source) -> Option<u32> {
             Cmd::Hard | Cmd::Blank | Cmd::Own(_) | Cmd::Trail(_) | Cmd::Raw(..) | Cmd::Group { force: true, .. } => {
                 return None
             }
-            Cmd::Nop | Cmd::Branch { .. } | Cmd::Soft | Cmd::Group { .. } | Cmd::Item { .. } | Cmd::GroupEnd | Cmd::WrapEnd | Cmd::Indent | Cmd::Dedent => 0,
+            Cmd::Nop | Cmd::Chain { .. } | Cmd::Soft | Cmd::Group { .. } | Cmd::Item { .. } | Cmd::GroupEnd | Cmd::WrapEnd | Cmd::Indent | Cmd::Dedent => 0,
         };
     }
     Some(w)
@@ -144,9 +151,12 @@ pub struct Printer {
     item_end: Vec<u32>,
     prev_break: Vec<u32>,
     modes: Vec<bool>,
-    wraps: Vec<bool>,
-    /// The `Follow`s of branches that are broken together, empty if there are none.
-    together: Vec<bool>,
+    /// Whether they are broken, and whether together with others in `apart`.
+    wraps: Vec<(bool, bool)>,
+    /// The `case`s of `Follow`s that are all broken, because one of them is.
+    together: Vec<u32>,
+    /// The `Wrap`s of operators that are all broken, empty if there are none.
+    apart: Vec<bool>,
     pending: Vec<u32>,
 }
 
@@ -193,6 +203,17 @@ fn text_width(s: &[u8]) -> u32 {
         }
     }
     w
+}
+
+/// Is command `i` right behind operators that are all broken?
+fn behind_apart(cmds: &[Cmd], i: usize, last_apart: bool) -> bool {
+    last_apart && i > 0 && cmds[i - 1] == Cmd::WrapEnd
+}
+
+fn is_closing(line: &[u8]) -> bool {
+    let word = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';
+    matches!(line.first(), Some(b')' | b']'))
+        || line.len() >= 3 && line[..3].eq_ignore_ascii_case(b"end") && !line[3..].first().is_some_and(word)
 }
 
 struct Out<'o> {
@@ -243,9 +264,12 @@ impl Out<'_> {
     /// operator, and not one that ends with a parenthesis or `END` on a line of its own?
     fn behind_operator(&self, level: u32) -> bool {
         let text = &self.buf[self.line.1.min(self.buf.len())..];
-        let closing = matches!(text.first(), Some(b')' | b']'))
-            || text.len() >= 3 && text[..3].eq_ignore_ascii_case(b"end") && !text[3..].first().is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
-        self.bol.is_none() && self.line.0 > level && !closing
+        self.bol.is_none() && self.line.0 > level && !is_closing(text)
+    }
+
+    /// Does the current line start with a closing parenthesis or `END` at `level`?
+    fn behind_closing(&self, level: u32) -> bool {
+        self.bol.is_none() && self.line.0 == level && is_closing(&self.buf[self.line.1.min(self.buf.len())..])
     }
 
     fn space(&mut self) {
@@ -359,29 +383,27 @@ impl Printer {
         self.hard[to] > self.hard[from] || last > from && self.trail[last] > self.trail[from]
     }
 
-    /// Marks all branches of a CASE expression if one of them does not fit in `max`.
+    /// Marks the `Wrap`s of the operators from command `at` through `end` if they do not
+    /// fit in the line from `col` on. `below` is the indentation of the next line.
     #[inline(never)]
-    fn break_branches(&mut self, cmds: &[Cmd], first: usize, max: u32) {
-        let mut any = false;
-        let mut follows = Vec::new();
-        let mut i = first;
-        while let Cmd::Branch { follow, next, kind } = cmds[i] {
-            let at = follow as usize;
-            // It is gone if the branch is not formatted.
-            if let Cmd::Follow { end, .. } = cmds[at] {
-                let end = end as usize;
-                any |= kind != Branch::Else
-                    && (self.must_break(i, end) || self.trail[at] > self.trail[i] || self.span(i, end) > max);
-                follows.push(follow);
-            }
-            if next == 0 {
-                break;
-            }
-            i = next as usize;
+    fn break_chain(&mut self, cmds: &[Cmd], at: usize, end: usize, col: u32, below: u32, max: u32) {
+        // An operand on several lines does not break the others apart.
+        if self.must_break(at, end) || col + self.span(at, end) <= max {
+            return;
         }
-        if any {
-            self.together.resize(cmds.len(), false);
-            follows.into_iter().for_each(|f| self.together[f as usize] = true);
+        let mut wraps = Vec::new();
+        let mut i = at + 1;
+        while i < end {
+            if let Cmd::Wrap { end, .. } = cmds[i] {
+                wraps.push(i);
+                i = end as usize;
+            }
+            i += 1;
+        }
+        // A single operand is better broken itself if the next line is too short as well.
+        if wraps.len() > 1 || below + self.span(at, end) - 1 <= max {
+            self.apart.resize(cmds.len(), false);
+            wraps.into_iter().for_each(|i| self.apart[i] = true);
         }
     }
 
@@ -410,16 +432,39 @@ impl Printer {
         buf: &mut Vec<u8>,
     ) {
         self.measure(cmds, src);
+        self.together.clear();
+        let from = buf.len();
+        // Again if one branch of a CASE turned out to be broken, for the others.
+        for _ in 0..MAX_PASSES {
+            buf.truncate(from);
+            if !self.pass(cmds, src, opts, newline, buf) || !opts.break_all_then {
+                break;
+            }
+        }
+    }
+
+    /// Returns whether `together` has changed.
+    #[inline(never)]
+    fn pass(
+        &mut self,
+        cmds: &[Cmd],
+        src: &Source,
+        opts: &Options,
+        newline: &'static [u8],
+        buf: &mut Vec<u8>,
+    ) -> bool {
         self.modes.clear();
         self.wraps.clear();
-        self.together.clear();
+        self.apart.clear();
         self.pending.clear();
+        let mut again = false;
         let max = opts.line_width;
         let mut level = 0u32;
         let mut out = Out { buf, col: 0, bol: Some(0), line: (0, 0), newline, opts };
         // Whether the innermost group is broken.
         let mut broken = true;
         let mut last_broken = false;
+        let mut last_apart = false;
         // `AS` that is added follows the first keyword if the case is preserved.
         let lower = match opts.keyword_case {
             Case::Upper => false,
@@ -433,12 +478,6 @@ impl Printer {
         for (i, c) in cmds.iter().enumerate() {
             let brk = match *c {
                 Cmd::Nop => false,
-                Cmd::Branch { kind, .. } => {
-                    if kind == Branch::First && self.modes.last() == Some(&true) && opts.break_all_then {
-                        self.break_branches(cmds, i, max.saturating_sub(out.indent_width(level)));
-                    }
-                    false
-                }
                 Cmd::Tok(k, case) => {
                     let t = &src.tokens[k as usize];
                     out.text(&src.text[t.start as usize..t.end as usize], case);
@@ -537,17 +576,31 @@ impl Printer {
                     broken = self.modes.pop().unwrap_or(true);
                     false
                 }
-                Cmd::Follow { end, indent } => {
+                Cmd::Follow { end, indent, after, case } => {
                     let end = end as usize;
-                    let b = broken
-                        && (!self.pending.is_empty()
+                    let closed = after == After::Condition
+                        && self.pending.is_empty()
+                        && !opts.break_closing_then
+                        && out.behind_closing(level)
+                        // Or else on the next line if it fits there.
+                        && (self.must_break(i, end)
+                            || out.col + self.span(i, end) <= max
+                            || out.indent_width(level + indent as u32) + self.span(i, end) - 1 > max);
+                    let b = broken && !closed && {
+                        let own = !self.pending.is_empty()
                             || last_broken
                             || opts.break_then
-                            || self.together.get(i) == Some(&true)
                             || self.must_break(i, end)
-                            || out.col + self.span(i, end) > max);
+                            || out.col + self.span(i, end) > max;
+                        let together = case > 0 && opts.break_all_then && self.together.contains(&case);
+                        if own && !together && case > 0 && after != After::Else {
+                            self.together.push(case);
+                            again = true;
+                        }
+                        own || together
+                    };
                     let indent = b && indent;
-                    self.wraps.push(indent);
+                    self.wraps.push((indent, false));
                     if indent {
                         level += 1;
                     } else if !b {
@@ -555,9 +608,19 @@ impl Printer {
                     }
                     b
                 }
+                Cmd::Chain { end } => {
+                    if broken && opts.break_operators {
+                        // The first operand can be a chain that is broken.
+                        let col = if behind_apart(cmds, i, last_apart) { u32::MAX / 2 } else { out.col };
+                        self.break_chain(cmds, i, end as usize, col, out.indent_width(level + 1), max);
+                    }
+                    false
+                }
                 Cmd::Wrap { end, tail, alias } => {
-                    let mut b = false;
-                    if broken {
+                    let apart = broken && self.apart.get(i) == Some(&true);
+                    // `= 1` behind the last of several operands would look like a part of it.
+                    let mut b = apart || broken && !alias && behind_apart(cmds, i, last_apart);
+                    if broken && !b {
                         let end = end as usize;
                         let whole = self.span(i, end);
                         if !self.pending.is_empty() || alias && out.behind_operator(level) {
@@ -574,7 +637,7 @@ impl Printer {
                                 || out.col + head > max && out.indent_width(level + 1) + head - 1 <= max;
                         }
                     }
-                    self.wraps.push(b);
+                    self.wraps.push((b, apart));
                     if b {
                         level += 1;
                     } else {
@@ -583,9 +646,9 @@ impl Printer {
                     b
                 }
                 Cmd::WrapEnd => {
-                    if self.wraps.pop() == Some(true) {
-                        level -= 1;
-                    }
+                    let (b, apart) = self.wraps.pop().unwrap_or_default();
+                    level -= b as u32;
+                    last_apart = apart;
                     false
                 }
                 Cmd::Indent => {
@@ -603,5 +666,6 @@ impl Printer {
             }
         }
         self.flush(&mut out, src, level);
+        again
     }
 }

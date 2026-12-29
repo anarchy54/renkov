@@ -13,8 +13,7 @@ SELECT
         WHEN regexp_like(
             phone_number_of_the_customer,
             '^(02|0[3-6][1-5])-[0-9]{3,4}-[0-9]{4}(-[0-9]{1,4})?$'
-        )
-            THEN 1
+        ) THEN 1
         ELSE 'normal'
     END AS x
 FROM

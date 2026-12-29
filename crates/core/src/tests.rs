@@ -245,8 +245,10 @@ fn long_case_branches() {
         let sql = format!("case{start} when f(a, {long}) then g(a, {long}) else h(a, {long})");
         let when = format!("{start}\n        WHEN {}", call("f", 2));
         let otherwise = format!("\n        ELSE {}", call("h", 2));
-        assert_eq!(case(&sql, &[]), format!("{when}\n            THEN {}{otherwise}", call("g", 3)));
-        assert_eq!(case(&sql, &aligned), format!("{when}\n        THEN {}{otherwise}", call("g", 2)));
+        let closing = [("break-closing-then", "true")];
+        assert_eq!(case(&sql, &[]), format!("{when} THEN {}{otherwise}", call("g", 2)));
+        assert_eq!(case(&sql, &aligned), format!("{when} THEN {}{otherwise}", call("g", 2)));
+        assert_eq!(case(&sql, &closing), format!("{when}\n            THEN {}{otherwise}", call("g", 3)));
         assert_eq!(
             case(&sql, &trailing),
             format!("{when} THEN\n            {}\n        ELSE\n            {}", call("g", 3), call("h", 3))
@@ -289,6 +291,65 @@ fn branches_break_together() {
     assert!(text.contains("WHEN a THEN 1 -- x\n") && text.contains("WHEN b THEN 2\n"), "{text}");
     let text = fmt(&format!("select case\n-- renkov: ignore\nwhen  f({long}) then  1\nwhen b then 2 end"));
     assert!(text.contains("when  f(") && text.contains("then  1\n") && text.contains("WHEN b THEN 2\n"), "{text}");
+}
+
+/// `) THEN` stays together, and does not make other branches break.
+#[test]
+fn closing_parenthesis_and_then() {
+    let long = format!("'{}'", "m".repeat(70));
+    let closed = format!("WHEN f(\n            {long}\n        ) THEN 2");
+    let text = fmt(&format!("select case when a then 1 when f({long}) then 2 else 3 end"));
+    assert_eq!(text, format!("SELECT\n    CASE\n        WHEN a THEN 1\n        {closed}\n        ELSE 3\n    END"));
+    // Another one breaks: all do except for this one.
+    let text = fmt(&format!("select case when a then 1 when f({long}) then 2 when b then {long} end"));
+    assert!(text.contains("WHEN a\n") && text.contains(&closed) && text.contains("WHEN b\n"), "{text}");
+    assert_eq!(fmt(&text), text);
+    // The whole condition in parentheses, but not the last of several ones.
+    let conditions = "status = 'canceled' and refund_amount > 0 and canceled_at is not null and region = 'KR'";
+    let text = fmt(&format!("select case when a then 1 when ({conditions}) then 2 end"));
+    assert!(text.contains("WHEN a THEN 1\n") && text.contains("WHEN (\n            status") && text.contains("\n        ) THEN 2\n"), "{text}");
+    let text = fmt(&format!("select case when a then 1 when b and ({conditions}) then 2 end"));
+    assert!(text.contains("WHEN a\n") && text.contains("\n            )\n            THEN 2\n"), "{text}");
+    // It has to fit, unless it does not on the next line either.
+    let end = format!(") > '{}'", "x".repeat(65));
+    let text = fmt(&format!("select case when f({long}{end} then 2 end"));
+    assert!(text.contains(&format!("\n        {end}\n            THEN 2")), "{text}");
+    let text = fmt(&format!("select case when f({long}) -- x\n then 2 end"));
+    assert!(text.contains(") -- x\n            THEN 2"), "{text}");
+}
+
+#[test]
+fn on_with_parentheses() {
+    let conditions = "t.customer_id = u.customer_id and t.region = u.region and t.deleted_at is null";
+    let lines = conditions.replace("and", "AND").replace("is null", "IS NULL").replace(" AND", "\n        AND");
+    let expected = format!("SELECT\n    a\nFROM\n    t\n    JOIN u ON (\n        {lines}\n    )");
+    assert_eq!(fmt(&format!("select a from t join u on ({conditions})")), expected);
+    assert_eq!(fmt(&expected), expected);
+    let text = fmt(&format!("select a from t join u on ({conditions}) or b"));
+    assert!(text.contains("JOIN u ON\n        (\n"), "{text}");
+    assert!(fmt("select a from t join u on (a = b and c)").ends_with("JOIN u ON (a = b AND c)"));
+    let text = with("select a from t join u on (a = b and c)", &[("break-on", "true")]);
+    assert!(text.ends_with("JOIN u ON\n        (a = b AND c)"), "{text}");
+}
+
+#[test]
+fn long_calculations() {
+    let name = |c: char| c.to_string().repeat(20);
+    let [a, b, c, d] = ['a', 'b', 'c', 'd'].map(name);
+    let one = |sql: &str| fmt(&format!("select {sql}")).strip_prefix("SELECT\n    ").unwrap().to_owned();
+    assert_eq!(one(&format!("{a} + {b} - {c}")), format!("{a} + {b} - {c}"));
+    assert_eq!(one(&format!("{a}+{b}-{c}||{d} x")), format!("{a}\n        + {b}\n        - {c}\n        || {d}\n        AS x"));
+    // Products stay together if they fit.
+    assert_eq!(one(&format!("{a} * {b} + {c} / {d}")), format!("{a} * {b}\n        + {c} / {d}"));
+    let text = one(&format!("{a} * {b} / {c} * {d} + 1 > 2"));
+    assert_eq!(text, format!("{a}\n        * {b}\n        / {c}\n        * {d}\n        + 1\n        > 2"));
+    // The parts of a call are no operands, and CASE is on several lines anyway.
+    let text = one(&format!("100 * sum(case when a then 1 end) / count(*)"));
+    assert!(text.starts_with("100 * sum(\n") && text.ends_with(") / count(*)"), "{text}");
+    let text = one(&format!("f({a}, {b}, {c}, {d}, 1) - 1"));
+    assert!(text.ends_with("\n    ) - 1"), "{text}");
+    let text = with(&format!("select {a} + {b} + {c} + {d}"), &[("break-operators", "false")]);
+    assert_eq!(text, format!("SELECT\n    {a} + {b} + {c}\n        + {d}"));
 }
 
 #[test]
@@ -641,7 +702,7 @@ fn window_in_calculation() {
     let long = |sql: &str| with(sql, &[("line-width", "40")]);
     assert_eq!(
         long("select 100 * sum(price) / sum(sum(price)) over (partition by region) as pct"),
-        "SELECT\n    100 * sum(price)\n        / sum(sum(price)) OVER (\n            PARTITION BY region\n        ) AS pct"
+        "SELECT\n    100\n        * sum(price)\n        / sum(sum(price)) OVER (\n            PARTITION BY region\n        ) AS pct"
     );
 }
 

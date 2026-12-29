@@ -204,14 +204,16 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 - 절: `GROUP BY`와 `ORDER BY`(`breakGroupBy`), 조건이 하나인 `ON`(`breakOn`, `onStyle`), 함수의 `RETURN`(`breakReturn`), `SET SESSION`
 - `WHEN`, `IF`, `FILTER` 등에서 `AND`, `OR`로 이어지는 조건(`breakWhen`)
 
-**3. 괄호는 줄 끝에서 열고, 연 줄과 같은 위치에서 닫습니다.** 그 사이의 내용은 한 단계 들여 쓰고, 뒤에 이어지는 `AS`, `ON`, `OVER`와 `IF` 문의 `THEN`은 닫는 괄호와 같은 줄에 둡니다.
+**3. 괄호는 줄 끝에서 열고, 연 줄과 같은 위치에서 닫습니다.** 그 사이의 내용은 한 단계 들여 쓰고, 뒤에 이어지는 `AS`, `ON`, `OVER`, `THEN`은 닫는 괄호와 같은 줄에 둡니다(`breakClosingThen`).
 
 - 함수 호출, `OVER (...)`, `FILTER (...)`(`breakArguments`), `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), 괄호로 묶은 조건(`breakParentheses`), 컬럼 정의 안의 `WITH (...)`, 이름만 있는 컬럼 목록
+- `ON`과 `WHEN` 뒤의 조건 전체가 괄호로 묶여 있으면 `ON (`, `WHEN (`에서 줄을 끝냅니다.
 - `DECIMAL(38, 0)` 같은 타입은 나누지 않습니다.
 
 **4. 식의 중간에서 나눌 때는 이어지는 말을 다음 줄 맨 앞에 들여 씁니다.**
 
-- `AND`, `OR`, `+`, `||`, `=` 같은 연산자, `BETWEEN`, `LIKE`
+- `AND`, `OR`와 `+`, `-`, `||` 같은 연산자. 하나라도 나누면 모두 나눕니다(`breakOperators`)
+- `=` 같은 비교, `BETWEEN`, `LIKE`
 - `CASE` 식의 `THEN`(`breakThen`, `breakAllThen`, `thenStyle`)
 - 별칭의 `AS`(`breakAlias`)
 - 긴 컬럼 정의의 `COMMENT`, 긴 `ALTER TABLE`·`COMMENT ON`·`GRANT`의 뒷부분
@@ -278,12 +280,14 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `breakCase` | `break-case` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
 | `breakWhen` | `break-when` | `true` | `AND`, `OR`로 이어지는 `WHEN` 조건이 줄 너비를 넘으면 `WHERE`처럼 `WHEN` 아래 줄에 한 줄에 하나씩 씁니다. `FILTER (WHERE ...)`, `MERGE`의 `WHEN`, 함수의 `IF`, `WHILE`, `UNTIL`도 같습니다. 끄면 첫 조건을 `WHEN` 뒤에 둡니다 |
 | `breakThen` | `break-then` | `false` | 짧아도 `CASE` 식의 `THEN`에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가지 않는 것이 있을 때만 나눕니다 |
-| `breakAllThen` | `break-all-then` | `true` | `CASE` 식에서 한 줄에 들어가지 않는 `WHEN ... THEN ...`이 하나라도 있으면 모든 `THEN`에서 줄을 바꿉니다. 끄면 들어가지 않는 것만 나눕니다. 안쪽의 다른 `CASE`는 따로 정합니다 |
+| `breakAllThen` | `break-all-then` | `true` | `CASE` 식에서 `THEN`을 다음 줄에 써야 하는 `WHEN ... THEN ...`이 하나라도 있으면 모든 `THEN`에서 줄을 바꿉니다. 끄면 들어가지 않는 것만 나눕니다. 안쪽의 다른 `CASE`는 따로 정합니다 |
+| `breakClosingThen` | `break-closing-then` | `false` | 조건이 여러 줄이고 `)`로 시작하는 줄에서 끝날 때도 `THEN`에서 줄을 바꿉니다. 끄면 `) THEN 값`으로 이어 쓰고, 이것 때문에 다른 `THEN`을 내리지 않습니다 |
 | `thenStyle` | `then-style` | `indented` | 한 줄에 들어가지 않는 `CASE` 식에서 `THEN`의 위치입니다. `indented`는 다음 줄에 `WHEN`보다 한 단계 안쪽, `aligned`는 다음 줄에 `WHEN`과 같은 위치이고, 값은 `THEN` 뒤에 붙입니다. `trailing`은 `IF` 문처럼 `THEN`을 조건 끝에 두고 값을 다음 줄에 들여 씁니다 |
 | `breakParentheses` | `break-parentheses` | `true` | 괄호로 묶은 `AND`, `OR` 조건이 줄 너비를 넘으면 괄호 안을 한 단계 들여써서 한 줄에 하나씩 씁니다. 끄면 첫 조건을 여는 괄호 뒤에, 닫는 괄호를 마지막 조건 뒤에 둡니다 |
 | `breakLists` | `break-lists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 | `breakArguments` | `break-arguments` | `false` | 줄 너비를 넘는 함수 호출은 바로 인자를 한 줄에 하나씩, `OVER (...)`는 절을 한 줄에 하나씩 나눕니다. 끄면 먼저 괄호 안의 한 줄에 모두 모아 봅니다 |
 | `breakAlias` | `break-alias` | `true` | 별칭이 줄 너비를 넘거나 앞의 식이 연산자에서 여러 줄로 나뉘면 `AS`를 다음 줄에 씁니다. 끄면 별칭은 항상 식 뒤에 두고, 넘치면 앞의 식을 나눕니다 |
+| `breakOperators` | `break-operators` | `true` | `+`, `-`, `||`로 이어지는 계산식이 줄 너비를 넘으면 연산자마다 줄을 바꿉니다. `*`, `/`로 묶인 부분은 그것만으로 넘칠 때만 나눕니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 
 ### DDL, DML, 함수의 줄바꿈
 
@@ -564,6 +568,38 @@ FROM
     customers;
 ```
 
+**`breakClosingThen: true`**
+
+```sql
+-- 기본값
+SELECT
+    CASE
+        WHEN status = 'new' THEN 'open'
+        WHEN status IN (
+            'canceled_by_customer',
+            'canceled_by_store',
+            'canceled_by_admin'
+        ) THEN 'canceled'
+    END AS state
+FROM
+    orders;
+
+-- breakClosingThen: true
+SELECT
+    CASE
+        WHEN status = 'new'
+            THEN 'open'
+        WHEN status IN (
+            'canceled_by_customer',
+            'canceled_by_store',
+            'canceled_by_admin'
+        )
+            THEN 'canceled'
+    END AS state
+FROM
+    orders;
+```
+
 **`thenStyle: aligned`, `thenStyle: trailing`**
 
 ```sql
@@ -625,6 +661,29 @@ WHERE
     AND (customer_name LIKE 'kim%'
         OR customer_name LIKE 'lee%'
         OR customer_name LIKE 'park%');
+```
+
+**`breakOperators: false`**
+
+```sql
+-- 기본값
+SELECT
+    product_amount
+        + delivery_fee
+        + packaging_fee
+        - coupon_discount
+        - point_discount
+        AS pay
+FROM
+    orders;
+
+-- breakOperators: false
+SELECT
+    product_amount + delivery_fee + packaging_fee - coupon_discount
+        - point_discount
+        AS pay
+FROM
+    orders;
 ```
 
 **`breakArguments: true`**
@@ -757,6 +816,7 @@ FROM
 1. `WHEN ... THEN ...`이 한 줄에 들어가면 한 줄로 씁니다.
 2. 하나라도 들어가지 않으면 그 `CASE`의 모든 `THEN` 앞에서 나누고, `THEN`을 `WHEN`보다 한 단계 안쪽에 씁니다. 값은 항상 `THEN`과 `ELSE` 뒤에 붙입니다.
 3. 그래도 넘치는 쪽만 괄호 안을 나눕니다. `AND`, `OR`로 이어지는 조건은 `WHEN` 아래에 한 줄에 하나씩 씁니다.
+4. 조건이 `)`로 시작하는 줄에서 끝나면 `) THEN 값`으로 이어 씁니다. 이것은 2번에서 세지 않습니다.
 
 함수 본문의 `IF`, `CASE` 문과 `MERGE`의 `WHEN`은 뒤에 값이 아니라 문장이 오므로, `THEN`에서 줄을 끝내고 문장을 다음 줄에 씁니다.
 
@@ -767,8 +827,7 @@ SELECT
             THEN regexp_replace(phone_number, '-[0-9]{3,4}-', '-****-')
         WHEN regexp_like(
             phone_number, '^(02|0[3-6][1-5])-[0-9]{3,4}-[0-9]{4}(-[0-9]{1,4})?$'
-        )
-            THEN 'office'
+        ) THEN 'office'
         WHEN
             phone_number IS NULL
             AND home_phone_number IS NOT NULL

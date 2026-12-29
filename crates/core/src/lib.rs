@@ -94,10 +94,15 @@ pub struct Options {
     pub break_then: bool,
     /// Break at every `THEN` of a `CASE` expression if one branch does not fit on one line.
     pub break_all_then: bool,
+    /// Also break at `THEN` behind a closing parenthesis on a line of its own.
+    pub break_closing_then: bool,
     pub then_style: ThenStyle,
     pub on_style: BreakStyle,
     /// Put the value below `RETURN` if it does not fit, not only what is in its parentheses.
     pub break_return: bool,
+    /// Break in front of every `+`, `-` and `||` of an expression that does not fit, or
+    /// every `*` and `/`, instead of filling the lines.
+    pub break_operators: bool,
     /// Always put `DELETE` of `MERGE` below `THEN`, like `UPDATE` and `INSERT`.
     pub break_merge: bool,
     /// Put conditions in parentheses that do not fit on lines of their own between them.
@@ -157,9 +162,11 @@ impl Default for Options {
             break_when: true,
             break_then: false,
             break_all_then: true,
+            break_closing_then: false,
             then_style: ThenStyle::Indented,
             on_style: BreakStyle::Trailing,
             break_return: true,
+            break_operators: true,
             break_merge: true,
             break_parentheses: true,
             break_on: false,
@@ -225,6 +232,7 @@ impl Options {
             "break-conditions" => self.break_conditions = flag()?,
             "break-when" => self.break_when = flag()?,
             "break-all-then" => self.break_all_then = flag()?,
+            "break-closing-then" => self.break_closing_then = flag()?,
             "break-then" => self.break_then = flag()?,
             "then-style" => {
                 self.then_style = match value {
@@ -235,6 +243,7 @@ impl Options {
                 }
             }
             "on-style" => self.on_style = style()?,
+            "break-operators" => self.break_operators = flag()?,
             "break-return" => self.break_return = flag()?,
             "break-merge" => self.break_merge = flag()?,
             "break-parentheses" => self.break_parentheses = flag()?,

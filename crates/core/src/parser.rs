@@ -8,7 +8,7 @@
 
 use crate::keywords::*;
 use crate::lexer::{Comment, Kind, Token};
-use crate::printer::{flat_width, Branch, Cmd, Source, Sub, STAYS};
+use crate::printer::{flat_width, After, Cmd, Source, Sub, STAYS};
 use crate::{BreakStyle, Case, CommaStyle, Directive, ListStyle, Options, ThenStyle};
 
 pub type R<T = ()> = Result<T, &'static str>;
@@ -355,8 +355,6 @@ impl<'a> Parser<'a> {
                 Cmd::GroupEnd => &mut groups,
                 Cmd::WrapEnd => &mut wraps,
                 Cmd::Dedent => &mut indents,
-                // The other branches of the CASE are found through it.
-                Cmd::Branch { .. } => continue,
                 _ => {
                     self.cmds[i] = Cmd::Nop;
                     continue;
@@ -1304,18 +1302,35 @@ impl<'a> Parser<'a> {
     }
 
     fn value_expr(&mut self) -> R {
+        self.operators(&["+", "-", "||"], |p| p.operators(&["*", "/", "%"], Self::operand))
+    }
+
+    /// `operand (operator operand)*`
+    fn operators(&mut self, operators: &[&str], operand: impl Fn(&mut Self) -> R) -> R {
+        operand(self)?;
+        if !self.operator(operators) {
+            return Ok(());
+        }
+        let chain = self.push(Cmd::Nop);
+        while self.operator(operators) {
+            let w = self.wrap();
+            self.raw();
+            self.sp();
+            operand(self)?;
+            self.unwrap(w);
+        }
+        self.cmds[chain] = Cmd::Chain { end: self.cmds.len() as u32 - 1 };
+        Ok(())
+    }
+
+    fn operator(&self, operators: &[&str]) -> bool {
+        self.cur().kind == Kind::Op && operators.iter().any(|o| self.op(o))
+    }
+
+    fn operand(&mut self) -> R {
         self.unary()?;
         loop {
-            if self.cur().kind == Kind::Op {
-                if !matches!(self.token_text(self.cur()), b"+" | b"-" | b"*" | b"/" | b"%" | b"||") {
-                    return Ok(());
-                }
-                let w = self.wrap();
-                self.raw();
-                self.sp();
-                self.unary()?;
-                self.unwrap(w);
-            } else if self.is(AT) && self.is_at(1, TIME) && self.is_at(2, ZONE) {
+            if self.is(AT) && self.is_at(1, TIME) && self.is_at(2, ZONE) {
                 let w = self.wrap();
                 self.key();
                 self.sp_keys(&[TIME, ZONE])?;
@@ -1642,36 +1657,20 @@ impl<'a> Parser<'a> {
     }
 
     /// What belongs to the group closed just before, on the same line or on the next one.
-    fn follow(&mut self, indent: bool, f: impl FnOnce(&mut Self) -> R) -> R<usize> {
+    fn follow(&mut self, indent: bool, after: After, case: usize, f: impl FnOnce(&mut Self) -> R) -> R {
         let start = self.push(Cmd::Nop);
         f(self)?;
         let end = self.push(Cmd::WrapEnd) as u32;
-        self.cmds[start] = Cmd::Follow { end, indent };
-        Ok(start)
+        self.cmds[start] = Cmd::Follow { end, indent, after, case: case as u32 };
+        Ok(())
     }
 
     /// `ELSE value` or `RETURN value`, with the value indented below if it does not fit.
-    fn key_with_value(&mut self) -> R<usize> {
+    fn key_with_value(&mut self, after: After, case: usize) -> R {
         let word = self.open();
         self.key();
         self.close(word, false);
-        self.follow(true, |p| p.expr().map(|_| ()))
-    }
-
-    /// Marks a branch of a CASE expression and links the one before to it.
-    fn branch_start(&mut self, last: &mut Option<usize>, kind: Branch) -> usize {
-        let new = self.push(Cmd::Branch { follow: 0, next: 0, kind });
-        if let Some(Cmd::Branch { next, .. }) = last.map(|i| &mut self.cmds[i]) {
-            *next = new as u32;
-        }
-        *last = Some(new);
-        new
-    }
-
-    fn branch_end(&mut self, branch: usize, at: usize) {
-        if let Cmd::Branch { follow, .. } = &mut self.cmds[branch] {
-            *follow = at as u32;
-        }
+        self.follow(true, after, case, |p| p.expr().map(|_| ()))
     }
 
     fn case_expr(&mut self) -> R {
@@ -1683,27 +1682,24 @@ impl<'a> Parser<'a> {
         self.push(Cmd::Indent);
         let trailing = self.opts.then_style == ThenStyle::Trailing;
         let mut n = 0;
-        let mut last = None;
         while self.is(WHEN) {
             n += 1;
             self.line();
             let unit = self.claim();
             let when = self.open();
-            let branch = self.branch_start(&mut last, if n == 1 { Branch::First } else { Branch::Next });
             self.key();
             let several = self.condition_below()?;
-            let follow = if trailing {
+            if trailing {
                 self.then(several, THEN)?;
                 self.close(when, false);
-                self.follow(true, |p| p.expr().map(|_| ()))?
+                self.follow(true, After::Then, g, |p| p.expr().map(|_| ()))?;
             } else {
                 self.close(when, false);
-                self.follow(self.opts.then_style == ThenStyle::Indented, |p| {
+                self.follow(self.opts.then_style == ThenStyle::Indented, After::Condition, g, |p| {
                     p.expect(THEN)?;
                     p.sp_expr()
-                })?
-            };
-            self.branch_end(branch, follow);
+                })?;
+            }
             self.keep(unit);
         }
         if n == 0 {
@@ -1713,9 +1709,7 @@ impl<'a> Parser<'a> {
             self.line();
             let unit = self.claim();
             if trailing {
-                let branch = self.branch_start(&mut last, Branch::Else);
-                let follow = self.key_with_value()?;
-                self.branch_end(branch, follow);
+                self.key_with_value(After::Else, g)?;
             } else {
                 self.key();
                 self.sp_expr()?;
@@ -2745,6 +2739,8 @@ impl<'a> Parser<'a> {
         self.sp();
         self.expect(ON)?;
         let own = self.own_comment() || self.line_comment_behind_previous();
+        // The end of the parentheses that the condition starts with.
+        let first = if self.op("(") { self.cur().pair as usize } else { 0 };
         let g = self.open_bare();
         self.push(Cmd::Indent);
         self.line();
@@ -2753,7 +2749,14 @@ impl<'a> Parser<'a> {
         if several {
             self.force(chain);
         }
-        self.push(Cmd::Dedent);
+        let dedent = self.push(Cmd::Dedent);
+        // `ON (` if all of it is in parentheses, which are broken instead.
+        let whole = first > 0 && self.pos == first + 1 && !own && !self.opts.break_on && self.opts.break_parentheses;
+        if whole {
+            self.cmds[g + 1] = Cmd::Space;
+            self.cmds[g + 2] = Cmd::Nop;
+            self.cmds[dedent] = Cmd::Nop;
+        }
         self.close(g, several || own || self.opts.break_on);
         Ok(())
     }
@@ -3398,7 +3401,7 @@ impl<'a> Parser<'a> {
             self.expect(THEN)?;
             self.close(when, false);
             if self.is(DELETE) && !self.opts.break_merge {
-                self.follow(true, |p| p.expect(DELETE))?;
+                self.follow(true, After::Then, 0, |p| p.expect(DELETE))?;
             }
             self.push(Cmd::Indent);
             match self.kw() {
@@ -4137,7 +4140,7 @@ impl<'a> Parser<'a> {
         match kw {
             RETURN => {
                 if self.opts.break_return {
-                    self.key_with_value()?;
+                    self.key_with_value(After::Else, 0)?;
                 } else {
                     self.key();
                     self.sp_expr()?;

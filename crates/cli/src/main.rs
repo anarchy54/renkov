@@ -50,6 +50,8 @@ These take true or false:
       --break-then              always break at THEN of CASE expressions, default false
       --break-all-then          break at every THEN of a CASE expression if one branch
                                 does not fit on one line, default true
+      --break-closing-then      also break at THEN behind a condition that ends with
+                                a ) on a line of its own, default false
       --break-parentheses       put conditions in parentheses that do not fit on one
                                 line on lines of their own, default true
       --break-lists             one value per line in lists like IN (1, 2) that do
@@ -59,6 +61,8 @@ These take true or false:
                                 without trying a line of all, default false
       --break-alias             move an alias that does not fit to the next line,
                                 default true
+      --break-operators         one operand per line in calculations with +, - or ||
+                                that do not fit on one line, default true
       --break-set               always put the items below SET, WITH SESSION,
                                 WINDOW, MEASURES, SUBSET and DEFINE, default true
       --break-columns           one column of CREATE TABLE per line, default true
