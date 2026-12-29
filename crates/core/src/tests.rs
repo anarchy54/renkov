@@ -240,7 +240,8 @@ fn long_case_branches() {
         let (when, otherwise) = (format!("{start}\n        WHEN f(a, {mid})"), format!("\n        ELSE g(b, {mid})"));
         assert_eq!(case(&sql, &[]), format!("{when}\n            THEN g(a, {mid}){otherwise}"));
         assert_eq!(case(&sql, &aligned), format!("{when}\n        THEN g(a, {mid}){otherwise}"));
-        assert_eq!(case(&sql, &trailing), format!("{when} THEN\n            g(a, {mid}){otherwise}"));
+        let below = otherwise.replace("ELSE ", "ELSE\n            ");
+        assert_eq!(case(&sql, &trailing), format!("{when} THEN\n            g(a, {mid}){below}"));
         let sql = format!("case{start} when f(a, {long}) then g(a, {long}) else h(a, {long})");
         let when = format!("{start}\n        WHEN {}", call("f", 2));
         let otherwise = format!("\n        ELSE {}", call("h", 2));
@@ -257,6 +258,45 @@ fn long_case_branches() {
     assert_eq!(case(&sql, &[]), format!("{when}\n            THEN 1"));
     assert_eq!(case(&sql, &aligned), format!("{when}\n        THEN 1"));
     assert_eq!(case(&sql, &trailing), format!("{when}\n        THEN\n            1"));
+}
+
+/// If one branch does not fit, all branches of the same CASE break in front of THEN.
+#[test]
+fn branches_break_together() {
+    let long = format!("'{}'", "m".repeat(58));
+    let one = [("break-all-then", "false")];
+    let sql = format!("select case when a then 1 when f({long}) then 2 when b then 3 else 4 end");
+    let expected = format!(
+        "SELECT\n    CASE\n        WHEN a\n            THEN 1\n        WHEN f({long})\n            THEN 2\n        \
+         WHEN b\n            THEN 3\n        ELSE 4\n    END"
+    );
+    assert_eq!(fmt(&sql), expected);
+    assert_eq!(fmt(&expected), expected);
+    let off = with(&sql, &one);
+    assert!(off.contains("WHEN a THEN 1\n") && off.contains(")\n            THEN 2\n") && off.contains("WHEN b THEN 3\n"), "{off}");
+    let trailing = with(&sql, &[("then-style", "trailing")]);
+    assert!(trailing.contains("WHEN a THEN\n            1\n") && trailing.contains("ELSE\n            4\n"), "{trailing}");
+    // A long ELSE is no branch with THEN.
+    let text = fmt(&format!("select case when a then 1 else f({long}, {long}) end"));
+    assert!(text.contains("WHEN a THEN 1\n"), "{text}");
+    // Every CASE decides on its own. One on several lines does not fit on one.
+    let text = fmt(&format!("select case when a then 1 else case when b then 2 when f({long}) then 3 end end"));
+    assert!(text.contains("WHEN a THEN 1\n") && text.contains("WHEN b\n"), "{text}");
+    let text = fmt("select case when a then case when b then 2 end when c then 3 end");
+    assert!(text.contains("WHEN b THEN 2\n") && text.contains("WHEN c\n"), "{text}");
+    // Neither a comment behind the value nor a branch that is ignored counts.
+    let text = fmt("select case when a then 1 -- x\nwhen b then 2 end");
+    assert!(text.contains("WHEN a THEN 1 -- x\n") && text.contains("WHEN b THEN 2\n"), "{text}");
+    let text = fmt(&format!("select case\n-- renkov: ignore\nwhen  f({long}) then  1\nwhen b then 2 end"));
+    assert!(text.contains("when  f(") && text.contains("then  1\n") && text.contains("WHEN b THEN 2\n"), "{text}");
+}
+
+#[test]
+fn parentheses_stay_as_they_are() {
+    for sql in ["a OR b AND c", "a OR (b AND c)", "(a AND b)", "((a)) OR NOT (b)", "CASE\n        WHEN (a AND b) THEN 1\n        WHEN a AND b THEN 2\n    END"] {
+        let sql = format!("SELECT\n    {sql}");
+        assert_eq!(fmt(&sql), sql);
+    }
 }
 
 /// The arguments of functions can have a layout as well; `list` was its name in 0.6.0.
@@ -285,7 +325,7 @@ fn conditions_of_when_and_others() {
     let when = format!("select case when {long} then 1 when a and b then 2 end");
     assert_eq!(
         fmt(&when),
-        format!("SELECT\n    CASE\n        WHEN\n{}            THEN 1\n        WHEN a AND b THEN 2\n    END", lines("            "))
+        format!("SELECT\n    CASE\n        WHEN\n{}            THEN 1\n        WHEN a AND b\n            THEN 2\n    END", lines("            "))
     );
     let off = with(&when, &[("break-when", "false")]);
     assert!(off.contains("WHEN status = 'paid'\n            AND amount") && off.contains("NULL\n            THEN 1"), "{off}");
@@ -302,35 +342,6 @@ fn conditions_of_when_and_others() {
     let off = with(&sql, &[("break-parentheses", "false")]);
     assert!(off.contains("OR (status = 'paid'\n        AND amount") && off.ends_with("IS NOT NULL)"), "{off}");
     assert_eq!(with(&off, &[("break-parentheses", "false")]), off);
-}
-
-#[test]
-fn parentheses_around_and() {
-    let one = |sql: &str, expected: &str| {
-        let text = fmt(&format!("select {sql}"));
-        assert_eq!(text, format!("SELECT\n    {expected}"));
-    };
-    one("a or b and c", "a OR (b AND c)");
-    one("a and b or c", "(a AND b) OR c");
-    one("a and b or not c and d", "(a AND b) OR (NOT c AND d)");
-    one("a or (b and c)", "a OR (b AND c)");
-    one("a and (b or c and d)", "a AND (b OR (c AND d))");
-    one("a and b, a or b", "a AND b,\n    a OR b");
-    one("a between 1 and 2 or b", "a BETWEEN 1 AND 2 OR b");
-    one("a or b and c x", "a OR (b AND c) AS x");
-    one("a or b and sum(c) filter (where d) x", "a OR (b AND sum(c) FILTER (WHERE d)) AS x");
-    one("f(x -> a or b and c)", "f(x -> a OR (b AND c))");
-    one("a or b /* 1 */ and c /* 2 */", "a OR (b /* 1 */ AND c /* 2 */)");
-    // The semicolon comes last.
-    assert_eq!(format("select a or b and c", &Options::default()).text, "SELECT\n    a OR (b AND c);");
-    // A template may contain OR, and a block may end between the parentheses.
-    one("a or b and ${x}", "a OR b AND ${x}");
-    let sql = "SELECT\n    a OR b {% if x %} AND c {% endif %}";
-    assert_eq!(fmt(sql), sql);
-    assert_eq!(with("select a or b and c", &[("add-parentheses", "false")]), "SELECT\n    a OR b AND c");
-    // Not around text that is ignored: it could contain OR.
-    let sql = "SELECT\n    1\nFROM\n    t\nWHERE\n    -- renkov: ignore-start\n    a and b or c\n    -- renkov: ignore-end\n    AND d";
-    assert_eq!(fmt(sql), sql);
 }
 
 #[test]
@@ -689,7 +700,7 @@ fn fuzz_directives() {
         assert_eq!(comments(&sql, &lexed), comments(&once.text, &new), "round {round}\n{sql}");
         let words = |s: &str, l: &Lexed| {
             let text = l.tokens.iter().map(|t| s[t.start as usize..t.end as usize].trim_end().to_ascii_lowercase());
-            text.filter(|t| !matches!(&**t, "as" | "(" | ")")).map(|t| t.replace("!=", "<>")).collect::<Vec<_>>()
+            text.filter(|t| t != "as").map(|t| t.replace("!=", "<>")).collect::<Vec<_>>()
         };
         assert_eq!(words(&sql, &lexed), words(&once.text, &new), "round {round}\n{sql}");
         for r in Formatter::new(sql.as_bytes(), &lexed, None, &opts).regions() {

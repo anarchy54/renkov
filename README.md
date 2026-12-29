@@ -3,7 +3,7 @@
 Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다.
 
 - **Trino 문법 전체를 대상으로 합니다.** SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
-- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자를 바꾸고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `OR`와 섞인 `AND`에 괄호를 넣고, `INT` 같은 타입 이름을 `INTEGER`로, `!=`를 `<>`로 씁니다. 모두 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
+- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자를 바꾸고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `INT` 같은 타입 이름을 `INTEGER`로, `!=`를 `<>`로 씁니다. 모두 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
 - **틀린 SQL은 건드리지 않습니다.** 문법에 맞지 않는 문장만 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
 - **템플릿을 이해합니다.** `${var}`, `{{ ref('x') }}`, `{% if %}`, `:param`, `?`, DBeaver의 `@set`
 
@@ -193,7 +193,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 **4. 식이나 조인의 중간에서 나눌 때는 이어지는 말을 다음 줄 맨 앞에 들여 씁니다.**
 
 - `AND`, `OR`, `+`, `||`, `=` 같은 연산자, `BETWEEN`, `LIKE`
-- `CASE` 식의 `THEN`(`breakThen`, `thenStyle`), `JOIN`과 `MERGE`의 `ON`(`breakOn`, `onStyle`)
+- `CASE` 식의 `THEN`(`breakThen`, `breakAllThen`, `thenStyle`), `JOIN`과 `MERGE`의 `ON`(`breakOn`, `onStyle`)
 - 별칭의 `AS`(`breakAlias`)
 - 긴 컬럼 정의의 `COMMENT`, 긴 `ALTER TABLE`·`COMMENT ON`·`GRANT`의 뒷부분
 
@@ -220,7 +220,6 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `fullTypeNames` | `full-type-names` | `true` | 데이터 타입을 정식 이름으로 바꿉니다. `INT`는 `INTEGER`, `DOUBLE PRECISION`은 `DOUBLE`, `ARRAY<T>`는 `ARRAY(T)`, `MAP<K, V>`는 `MAP(K, V)`로 씁니다 |
 | `addAs` | `add-as` | `true` | `AS`가 생략된 별칭에 `AS`를 넣습니다 |
 | `standardOperators` | `standard-operators` | `true` | `!=`를 SQL 표준 연산자인 `<>`로 씁니다 |
-| `addParentheses` | `add-parentheses` | `true` | `OR`와 섞인 `AND` 조건에 괄호를 넣습니다. `a OR b AND c`는 `a OR (b AND c)`가 됩니다. 계산 순서는 바뀌지 않습니다. Jinja 블록이 있는 파일(dbt)에는 넣지 않습니다 |
 | `addSemicolon` | `add-semicolon` | `true` (DBeaver와 표준 입력은 `false`) | 끝에 `;`가 없는 문장에 `;`를 넣습니다. Jinja 템플릿이 있는 파일(dbt)에는 넣지 않습니다 |
 
 `fullTypeNames`가 바꾸는 이름은 다음 네 가지뿐입니다. 모두 Trino가 완전히 같은 타입으로 다루는 이름입니다.
@@ -236,7 +235,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 
 `standardOperators`는 `!=`만 바꿉니다. Trino 문서가 비표준이라고 밝힌 연산자가 이것뿐입니다. 문자열, 주석, 큰따옴표로 감싼 이름 안의 `!=`는 그대로 둡니다.
 
-`addParentheses`는 `AND`가 `OR`보다 먼저 계산되는 것을 눈에 보이게 할 뿐이고 결과는 바뀌지 않습니다. `WHERE`, `HAVING`, `ON`, `FILTER`, `WHEN`, 함수의 `IF`처럼 조건이 오는 모든 곳에 적용합니다. 이미 있는 괄호는 그대로 두고, `-- renkov: ignore`로 표시한 부분에는 넣지 않습니다.
+원본에 없는 괄호를 넣지 않고, 있는 괄호를 빼지도 않습니다. `ARRAY<T>`를 `ARRAY(T)`로 쓰는 것만 예외입니다(`fullTypeNames`).
 
 ### 쿼리의 줄바꿈
 
@@ -259,7 +258,8 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | --- | --- | --- | --- |
 | `breakCase` | `break-case` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
 | `breakWhen` | `break-when` | `true` | `AND`, `OR`로 이어지는 `WHEN` 조건이 줄 너비를 넘으면 `WHERE`처럼 `WHEN` 아래 줄에 한 줄에 하나씩 씁니다. `FILTER (WHERE ...)`, `MERGE`의 `WHEN`, 함수의 `IF`, `WHILE`, `UNTIL`도 같습니다. 끄면 첫 조건을 `WHEN` 뒤에 둡니다 |
-| `breakThen` | `break-then` | `false` | 짧아도 `CASE` 식의 `THEN`에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가지 않을 때만 나눕니다 |
+| `breakThen` | `break-then` | `false` | 짧아도 `CASE` 식의 `THEN`에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가지 않는 것이 있을 때만 나눕니다 |
+| `breakAllThen` | `break-all-then` | `true` | `CASE` 식에서 한 줄에 들어가지 않는 `WHEN ... THEN ...`이 하나라도 있으면 모든 `THEN`에서 줄을 바꿉니다. 끄면 들어가지 않는 것만 나눕니다. 안쪽의 다른 `CASE`는 따로 정합니다 |
 | `thenStyle` | `then-style` | `indented` | 한 줄에 들어가지 않는 `CASE` 식에서 `THEN`의 위치입니다. `indented`는 다음 줄에 `WHEN`보다 한 단계 안쪽, `aligned`는 다음 줄에 `WHEN`과 같은 위치이고, 값은 `THEN` 뒤에 붙입니다. `trailing`은 `IF` 문처럼 `THEN`을 조건 끝에 두고 값을 다음 줄에 들여 씁니다 |
 | `breakParentheses` | `break-parentheses` | `true` | 괄호로 묶은 `AND`, `OR` 조건이 줄 너비를 넘으면 괄호 안을 한 단계 들여써서 한 줄에 하나씩 씁니다. 끄면 첫 조건을 여는 괄호 뒤에, 닫는 괄호를 마지막 조건 뒤에 둡니다 |
 | `breakLists` | `break-lists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
@@ -471,7 +471,8 @@ SELECT
             AND delivered_at IS NOT NULL
             AND delivered_at < CURRENT_DATE
             THEN 'done'
-        WHEN order_status = 'new' THEN 'open'
+        WHEN order_status = 'new'
+            THEN 'open'
     END AS state
 FROM
     orders;
@@ -483,7 +484,8 @@ SELECT
             AND delivered_at IS NOT NULL
             AND delivered_at < CURRENT_DATE
             THEN 'done'
-        WHEN order_status = 'new' THEN 'open'
+        WHEN order_status = 'new'
+            THEN 'open'
     END AS state
 FROM
     orders;
@@ -511,6 +513,36 @@ SELECT
     END AS state
 FROM
     orders;
+```
+
+**`breakAllThen: false`**
+
+```sql
+-- 기본값
+SELECT
+    CASE
+        WHEN phone IS NULL
+            THEN 'none'
+        WHEN regexp_like(phone, '^01[016789]-[0-9]{3,4}-[0-9]{4}$')
+            THEN regexp_replace(phone, '-[0-9]{3,4}-', '-****-')
+        WHEN refund_amount > 0
+            THEN 'refund'
+        ELSE phone
+    END AS p
+FROM
+    customers;
+
+-- breakAllThen: false
+SELECT
+    CASE
+        WHEN phone IS NULL THEN 'none'
+        WHEN regexp_like(phone, '^01[016789]-[0-9]{3,4}-[0-9]{4}$')
+            THEN regexp_replace(phone, '-[0-9]{3,4}-', '-****-')
+        WHEN refund_amount > 0 THEN 'refund'
+        ELSE phone
+    END AS p
+FROM
+    customers;
 ```
 
 **`thenStyle: aligned`, `thenStyle: trailing`**
@@ -541,7 +573,8 @@ SELECT
     CASE
         WHEN regexp_like(phone, '^01[016789]') THEN
             regexp_replace(phone, '-[0-9]{3,4}-', '-****-')
-        ELSE phone
+        ELSE
+            phone
     END AS masked_phone
 FROM
     customers;
@@ -573,28 +606,6 @@ WHERE
     AND (customer_name LIKE 'kim%'
         OR customer_name LIKE 'lee%'
         OR customer_name LIKE 'park%');
-```
-
-**`addParentheses: false`**
-
-```sql
--- 기본값
-SELECT
-    a
-FROM
-    t
-WHERE
-    x = 1
-    OR (y = 2 AND z = 3);
-
--- addParentheses: false
-SELECT
-    a
-FROM
-    t
-WHERE
-    x = 1
-    OR y = 2 AND z = 3;
 ```
 
 **`breakArguments: true`**
@@ -725,7 +736,7 @@ FROM
 `CASE` 식은 다음 순서로 나눕니다.
 
 1. `WHEN ... THEN ...`이 한 줄에 들어가면 한 줄로 씁니다.
-2. 들어가지 않으면 `THEN` 앞에서 나누고, `THEN`을 `WHEN`보다 한 단계 안쪽에 씁니다. 값은 항상 `THEN`과 `ELSE` 뒤에 붙입니다.
+2. 하나라도 들어가지 않으면 그 `CASE`의 모든 `THEN` 앞에서 나누고, `THEN`을 `WHEN`보다 한 단계 안쪽에 씁니다. 값은 항상 `THEN`과 `ELSE` 뒤에 붙입니다.
 3. 그래도 넘치는 쪽만 괄호 안을 나눕니다. `AND`, `OR`로 이어지는 조건은 `WHEN` 아래에 한 줄에 하나씩 씁니다.
 
 함수 본문의 `IF`, `CASE` 문과 `MERGE`의 `WHEN`은 뒤에 값이 아니라 문장이 오므로, `THEN`에서 줄을 끝내고 문장을 다음 줄에 씁니다.

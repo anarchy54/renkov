@@ -48,6 +48,8 @@ These take true or false:
       --break-when              put AND and OR conditions of WHEN, IF and so on that
                                 do not fit on one line below it, default true
       --break-then              always break at THEN of CASE expressions, default false
+      --break-all-then          break at every THEN of a CASE expression if one branch
+                                does not fit on one line, default true
       --break-parentheses       put conditions in parentheses that do not fit on one
                                 line on lines of their own, default true
       --break-lists             one value per line in lists like IN (1, 2) that do
@@ -72,7 +74,6 @@ These take true or false:
                                 PRECISION and ARRAY<..>, default true
       --add-as                  write AS in front of every alias, default true
       --standard-operators      write <> for !=, default true
-      --add-parentheses         put parentheses around AND next to OR, default true
       --add-semicolon           write a missing semicolon at the end of a statement,
                                 default true for files and false for stdin, which
                                 can be a part of a script

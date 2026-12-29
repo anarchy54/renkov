@@ -18,10 +18,6 @@ pub enum Cmd {
     Last(u32, Case, Sub),
     /// The keyword `AS`, which is not in the source.
     As,
-    /// A parenthesis that is not in the source, with the index of its `Close`.
-    Open { end: u32 },
-    /// Is there a semicolon behind it that is not in the source either?
-    Close { semicolon: bool },
     /// A block comment inside a line.
     Inline(u32),
     /// A comment that is held back until the next line break.
@@ -60,8 +56,19 @@ pub enum Cmd {
     /// `end` does not fit on the rest of the line. What follows is indented if
     /// `indent` is set.
     Follow { end: u32, indent: bool },
+    /// Start of a branch of a CASE expression, with the index of its `Follow` and of the
+    /// next `Branch`, or 0. If one of them does not fit on one line, all are broken.
+    Branch { follow: u32, next: u32, kind: Branch },
     Indent,
     Dedent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Branch {
+    First,
+    Next,
+    /// Is broken like the others, but does not make them break.
+    Else,
 }
 
 /// See `Cmd::Wrap`.
@@ -115,14 +122,12 @@ pub fn flat_width(cmds: &[Cmd], src: &Source) -> Option<u32> {
                 text_width(&src.text[c.start as usize..c.end as usize])
             }
             Cmd::As => 2,
-            Cmd::Open { .. } => 1,
-            Cmd::Close { semicolon } => 1 + semicolon as u32,
             Cmd::Pad(n) => n,
             Cmd::Space | Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } | Cmd::Follow { .. } => 1,
             Cmd::Hard | Cmd::Blank | Cmd::Own(_) | Cmd::Trail(_) | Cmd::Raw(..) | Cmd::Group { force: true, .. } => {
                 return None
             }
-            Cmd::Nop | Cmd::Soft | Cmd::Group { .. } | Cmd::Item { .. } | Cmd::GroupEnd | Cmd::WrapEnd | Cmd::Indent | Cmd::Dedent => 0,
+            Cmd::Nop | Cmd::Branch { .. } | Cmd::Soft | Cmd::Group { .. } | Cmd::Item { .. } | Cmd::GroupEnd | Cmd::WrapEnd | Cmd::Indent | Cmd::Dedent => 0,
         };
     }
     Some(w)
@@ -140,6 +145,8 @@ pub struct Printer {
     prev_break: Vec<u32>,
     modes: Vec<bool>,
     wraps: Vec<bool>,
+    /// The `Follow`s of branches that are broken together, empty if there are none.
+    together: Vec<bool>,
     pending: Vec<u32>,
 }
 
@@ -292,8 +299,6 @@ impl Printer {
                 }
                 Cmd::Pad(n) => w += n,
                 Cmd::As => w += 2,
-                Cmd::Open { .. } => w += 1,
-                Cmd::Close { semicolon } => w += 1 + semicolon as u32,
                 Cmd::Space | Cmd::Follow { .. } | Cmd::Wrap { tail: STAYS, .. } => w += 1,
                 Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } => {
                     w += 1;
@@ -354,6 +359,32 @@ impl Printer {
         self.hard[to] > self.hard[from] || last > from && self.trail[last] > self.trail[from]
     }
 
+    /// Marks all branches of a CASE expression if one of them does not fit in `max`.
+    #[inline(never)]
+    fn break_branches(&mut self, cmds: &[Cmd], first: usize, max: u32) {
+        let mut any = false;
+        let mut follows = Vec::new();
+        let mut i = first;
+        while let Cmd::Branch { follow, next, kind } = cmds[i] {
+            let at = follow as usize;
+            // It is gone if the branch is not formatted.
+            if let Cmd::Follow { end, .. } = cmds[at] {
+                let end = end as usize;
+                any |= kind != Branch::Else
+                    && (self.must_break(i, end) || self.trail[at] > self.trail[i] || self.span(i, end) > max);
+                follows.push(follow);
+            }
+            if next == 0 {
+                break;
+            }
+            i = next as usize;
+        }
+        if any {
+            self.together.resize(cmds.len(), false);
+            follows.into_iter().for_each(|f| self.together[f as usize] = true);
+        }
+    }
+
     #[inline(never)]
     fn flush(&mut self, out: &mut Out, src: &Source, level: u32) {
         for (n, k) in std::mem::take(&mut self.pending).into_iter().enumerate() {
@@ -381,6 +412,7 @@ impl Printer {
         self.measure(cmds, src);
         self.modes.clear();
         self.wraps.clear();
+        self.together.clear();
         self.pending.clear();
         let max = opts.line_width;
         let mut level = 0u32;
@@ -401,6 +433,12 @@ impl Printer {
         for (i, c) in cmds.iter().enumerate() {
             let brk = match *c {
                 Cmd::Nop => false,
+                Cmd::Branch { kind, .. } => {
+                    if kind == Branch::First && self.modes.last() == Some(&true) && opts.break_all_then {
+                        self.break_branches(cmds, i, max.saturating_sub(out.indent_width(level)));
+                    }
+                    false
+                }
                 Cmd::Tok(k, case) => {
                     let t = &src.tokens[k as usize];
                     out.text(&src.text[t.start as usize..t.end as usize], case);
@@ -417,14 +455,6 @@ impl Printer {
                 }
                 Cmd::As => {
                     out.text(b"AS", if lower { Case::Lower } else { Case::Upper });
-                    false
-                }
-                Cmd::Open { .. } => {
-                    out.text(b"(", Case::Preserve);
-                    false
-                }
-                Cmd::Close { semicolon } => {
-                    out.text(if semicolon { b");" } else { b")" }, Case::Preserve);
                     false
                 }
                 Cmd::Inline(k) => {
@@ -513,6 +543,7 @@ impl Printer {
                         && (!self.pending.is_empty()
                             || last_broken
                             || opts.break_then
+                            || self.together.get(i) == Some(&true)
                             || self.must_break(i, end)
                             || out.col + self.span(i, end) > max);
                     let indent = b && indent;
