@@ -7,4 +7,4 @@
 !THIRD-PARTY-NOTICES.txt
 !icon.png
 !renkov.wasm
-!src/*.js
+!dist/extension.js

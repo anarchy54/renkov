@@ -35,6 +35,8 @@ public class SettingsPage extends DialogPage implements SQLFormatterConfigurator
     private Label status;
     private Runnable changed = () -> {};
     private boolean loading;
+    /** DBeaver is told about a change, and only wants the settings for the preview. */
+    private boolean previewing;
 
     @Override
     public void configure(SQLFormatterDescriptor formatter, Runnable changeListener) {
@@ -44,13 +46,14 @@ public class SettingsPage extends DialogPage implements SQLFormatterConfigurator
     @Override
     public void createControl(Composite parent) {
         Group group = new Group(parent, SWT.NONE);
+        group.addDisposeListener(e -> Options.preview(null));
         group.setText(KOREAN ? "Renkov 설정" : "Renkov settings");
         group.setLayout(new GridLayout(2, false));
         group.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
 
         SelectionListener listener = SelectionListener.widgetSelectedAdapter(e -> {
             if (!loading) {
-                changed.run();
+                showPreview();
             }
         });
         // Tabs, because all of them at once would need a very tall window.
@@ -85,9 +88,19 @@ public class SettingsPage extends DialogPage implements SQLFormatterConfigurator
         reset.setLayoutData(new GridData(SWT.END, SWT.CENTER, false, false));
         reset.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
             show(Map.of());
-            changed.run();
+            showPreview();
         }));
         setControl(group);
+    }
+
+    /** DBeaver answers with {@link #saveSettings} at once and formats its example. */
+    private void showPreview() {
+        previewing = true;
+        try {
+            changed.run();
+        } finally {
+            previewing = false;
+        }
     }
 
     private static Composite row(Composite parent, int columns) {
@@ -143,6 +156,7 @@ public class SettingsPage extends DialogPage implements SQLFormatterConfigurator
      */
     @Override
     public void loadSettings(DBPPreferenceStore preferences, boolean useDefaults) {
+        Options.preview(null);
         try {
             show(Options.fromHome());
         } catch (IOException e) {
@@ -150,11 +164,19 @@ public class SettingsPage extends DialogPage implements SQLFormatterConfigurator
         }
     }
 
+    /** Writes the file for OK and Apply only, so that Cancel leaves it as it was. */
     @Override
     public void saveSettings(DBPPreferenceStore preferences) {
         if (controls.isEmpty() || getControl().isDisposed()) {
             return;
         }
+        if (previewing) {
+            Map<String, String> shown = new HashMap<>();
+            controls.forEach((setting, control) -> shown.put(setting.name, value(control, setting.values)));
+            Options.preview(shown);
+            return;
+        }
+        Options.preview(null);
         try {
             Map<String, String> old = Options.fromHome();
             Map<String, String> changes = new HashMap<>();

@@ -2,7 +2,7 @@
   "name": "renkov",
   "displayName": "renkov: Trino SQL Formatter",
   "description": "Fast formatter for Trino SQL: queries, DDL, DML, WITH FUNCTION, SQL routines, MATCH_RECOGNIZE and more",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "publisher": "anarchy54",
   "private": true,
   "license": "MIT",
@@ -23,8 +23,8 @@
     "sql",
     "formatter"
   ],
-  "main": "./src/extension.js",
-  "browser": "./src/extension.js",
+  "main": "./dist/extension.js",
+  "browser": "./dist/extension.js",
   "extensionKind": [
     "ui",
     "workspace"
@@ -366,12 +366,14 @@
   },
   "scripts": {
     "wasm": "node build-wasm.js",
+    "bundle": "esbuild src/extension.js --bundle --external:vscode --format=cjs --target=es2021 --outfile=dist/extension.js",
     "test": "node --test test/unit.test.js",
     "test:vscode": "node test/run-vscode.js",
-    "package": "npm run wasm && vsce package --no-dependencies --out renkov.vsix"
+    "package": "npm run wasm && npm run bundle && vsce package --no-dependencies --out renkov.vsix"
   },
   "devDependencies": {
     "@vscode/test-electron": "^2.4.1",
-    "@vscode/vsce": "^3.2.0"
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.28.2"
   }
 }

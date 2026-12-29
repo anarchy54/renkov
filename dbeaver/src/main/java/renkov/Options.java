@@ -16,6 +16,19 @@ import java.util.Properties;
 final class Options {
     private Options() {}
 
+    /** Options that the settings page shows but has not saved, for its preview. */
+    private static volatile Map<String, String> preview;
+
+    static void preview(Map<String, String> options) {
+        preview = options;
+    }
+
+    /** The options to format with. */
+    static Map<String, String> current() throws IOException {
+        Map<String, String> shown = preview;
+        return shown != null ? shown : fromHome();
+    }
+
     static Path file() {
         return Path.of(System.getProperty("user.home"), "renkov.properties");
     }
@@ -66,7 +79,19 @@ final class Options {
 
     private static Map<String, String> parse(String text) throws IOException {
         Properties properties = new Properties();
-        properties.load(new StringReader(text));
+        try {
+            properties.load(new StringReader(text));
+        } catch (IllegalArgumentException e) {
+            // A wrong escape like the one in C:\\users; only that line is ignored.
+            properties.clear();
+            for (String line : text.split("\r?\n")) {
+                try {
+                    properties.load(new StringReader(line));
+                } catch (IllegalArgumentException ignored) {
+                    // Not an option.
+                }
+            }
+        }
         Map<String, String> options = new LinkedHashMap<>();
         for (String name : properties.stringPropertyNames()) {
             options.put(name, properties.getProperty(name).trim());

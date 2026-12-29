@@ -734,6 +734,13 @@ impl<'a> Formatter<'a> {
             return false;
         }
         let mut new_tokens = new.tokens.iter();
+        // Template tags have to stay between the same tokens. Count those in front of each.
+        let tags = |all: &[Comment], text: &[u8]| -> Vec<u32> {
+            all.iter().enumerate().filter(|(_, c)| c.is_tag(text)).map(|(i, _)| i as u32).collect()
+        };
+        let mut old_tags = tags(&self.lexed.comments, self.text);
+        old_tags.retain(|c| *c >= old[0].lead.1);
+        let new_tags = tags(&new.comments, body);
         let same = old.iter().enumerate().all(|(i, a)| {
             let sub = subs.next_if(|s| s.0 == i).map_or(Sub::No, |s| s.1);
             if sub == Sub::Empty {
@@ -748,7 +755,12 @@ impl<'a> Formatter<'a> {
             }
             let x = sub.text(&self.text[a.start as usize..a.end as usize]);
             let y = &body[b.start as usize..b.end as usize];
-            a.kind == b.kind && if a.kind == Kind::Word { x.eq_ignore_ascii_case(y) } else { x == y }
+            let before = |tags: &[u32], t: &Token| tags.partition_point(|c| *c < t.lead.1);
+            if !new_tags.is_empty() && i > 0 && before(&old_tags, a) != before(&new_tags, b) {
+                return false;
+            }
+            a.kind == b.kind
+                && if a.kind == Kind::Word && !x.contains(&b'{') { x.eq_ignore_ascii_case(y) } else { x == y }
         });
         let semicolon_missing =
             semicolon && !new_tokens.next().is_some_and(|t| &body[t.start as usize..t.end as usize] == b";");

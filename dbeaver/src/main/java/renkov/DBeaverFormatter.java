@@ -10,7 +10,7 @@ public class DBeaverFormatter implements SQLFormatter {
     @Override
     public String format(String source, SQLFormatterConfiguration configuration) {
         try {
-            Map<String, String> found = Options.fromHome();
+            Map<String, String> found = Options.current();
             Map<String, String> options = new HashMap<>();
             // Wrong ones are ignored, because there is no place to report them.
             for (Setting setting : Setting.ALL) {
