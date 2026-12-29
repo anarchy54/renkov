@@ -20,7 +20,7 @@
   "breakSelect": "Always put the columns below `SELECT`, even if there is only one.",
   "breakFrom": "Always put the tables below `FROM`, even if there is only one.",
   "breakOn": "Always break at `ON`. If off, a single condition that fits stays on the line of `JOIN`.",
-  "onStyle": "Whether `JOIN ... ON condition` is broken in front of `ON` (`leading`), with `ON` and the first condition below `JOIN`, or after it (`trailing`), with all conditions below `ON`. The same goes for `ON` of `MERGE`.",
+  "onStyle": "Whether `JOIN ... ON condition` is broken after `ON` (`trailing`), with all conditions below it, or in front of it (`leading`), with `ON` and the first condition below `JOIN`. The same goes for `ON` of `MERGE`.",
   "breakWhere": "Always put the condition below `WHERE` and `HAVING`, even if it is short.",
   "breakConditions": "Put every condition of `AND` and `OR` chains in `WHERE`, `HAVING` and `ON` on its own line, even if all of them fit on one.",
   "breakGroupBy": "Always put the items of `GROUP BY` and `ORDER BY` below, one per line. If off, only if they do not fit on one line.",

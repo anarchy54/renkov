@@ -19,8 +19,8 @@ WITH
             ) AS s
         FROM
             cat.sch.tbl AS t
-            LEFT JOIN other AS o
-                ON t.id = o.id
+            LEFT JOIN other AS o ON
+                t.id = o.id
                 AND o.dt = DATE '2024-01-01'
         WHERE
             1 = 1

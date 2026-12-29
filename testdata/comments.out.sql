@@ -5,8 +5,8 @@ SELECT
     d
 FROM
     t AS a -- 메인
-    LEFT JOIN u -- 서브
-        ON a.id = u.id -- 키
+    LEFT JOIN u ON -- 서브
+        a.id = u.id -- 키
         -- and a.x = u.x
         AND a.y = u.y
 WHERE
