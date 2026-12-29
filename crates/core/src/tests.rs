@@ -161,6 +161,50 @@ fn ignore_comments() {
     assert_eq!(r.text, format!("{off}\nSELECT\n    2;\nselect  3;"));
 }
 
+#[test]
+fn list_comments() {
+    let list = |style: &str, sql: &str| {
+        let text = fmt(&format!("select 1 from t where x in (\n-- renkov: list {style}\n{sql}) and y in (1,2)"));
+        text[text.find("list ").unwrap()..].to_owned()
+    };
+    let items = "'a','bb','ccc',\n 'dd','e'";
+    assert_eq!(
+        list("2", items),
+        "list 2\n        'a',   'bb',\n        'ccc', 'dd',\n        'e'\n    )\n    AND y IN (1, 2)"
+    );
+    assert_eq!(list("fill", items), "list fill\n        'a', 'bb', 'ccc', 'dd', 'e'\n    )\n    AND y IN (1, 2)");
+    assert_eq!(list("1", "1, 2"), "list 1\n        1,\n        2\n    )\n    AND y IN (1, 2)");
+    assert_eq!(
+        list("keep", "'a','bb',\n     'ccc'-- c\n"),
+        "list keep\n'a','bb',\n     'ccc' -- c\n    )\n    AND y IN (1, 2)"
+    );
+    let numbers = format!("{}1", "1000, ".repeat(40));
+    assert!(list("fill", &numbers).starts_with(&format!("list fill\n        {}\n", ["1000,"; 15].join(" "))));
+
+    let clause = |style: &str| {
+        let text = fmt(&format!("select 1 from t group by /* c */ -- d\n -- renkov: list {style}\n a,b,\n  c limit 1"));
+        text[text.find("list ").unwrap()..].to_owned()
+    };
+    assert_eq!(clause("2"), "list 2\n    a, b,\n    c\nLIMIT 1");
+    assert_eq!(clause("fill"), "list fill\n    a, b, c\nLIMIT 1");
+    assert_eq!(clause("keep"), "list keep\n a,b,\n  c\nLIMIT 1");
+    // An item with a comment ends the line.
+    assert_eq!(clause("3\n x, y -- z\n,"), "list 3\n    x, y, -- z\n    a, b, c\nLIMIT 1");
+    // Without the option all lists are filled.
+    let long = format!("select 1 from t group by {}1 order by {}1", "a, ".repeat(60), "b, ".repeat(60));
+    let filled = with(&long, &[("break-lists", "false")]);
+    assert!(filled.contains("GROUP BY\n    a, a, a,") && filled.contains("ORDER BY\n    b, b, b,"));
+    assert_eq!(filled, with(&filled, &[("break-lists", "false")]));
+    // Inner lists have their own layout, except in lists that are kept.
+    assert!(list("1", "f(array[1,2]),2").starts_with("list 1\n        f(ARRAY[1, 2]),\n        2\n"));
+    assert!(list("keep", "f(array[1,2]),2").starts_with("list keep\nf(array[1,2]),2\n"));
+    // `ignore` comes first.
+    let sql = "-- renkov: ignore\nselect 1 group by\n-- renkov: list 2\n1,2,3";
+    assert_eq!(fmt(sql), sql);
+    // Only a comment on its own line counts.
+    assert!(fmt("select a in ( -- renkov: list 2\n 1, 2)").contains("        1,\n        2\n"));
+}
+
 /// Directives in random places neither break anything nor touch ignored text.
 #[test]
 #[ignore]
@@ -178,7 +222,12 @@ fn fuzz_directives() {
             sql += scripts[random(scripts.len())];
             sql += [";\n", "\n;", ";", ";\n\n"][random(4)];
         }
-        for _ in 0..1 + random(3) {
+        for _ in 0..random(4) {
+            let lines: Vec<usize> = sql.match_indices([' ', '\n']).map(|(i, _)| i).collect();
+            let style = ["1", "2", "3", "fill", "keep"][random(5)];
+            sql.insert_str(lines[random(lines.len())], &format!("\n-- renkov: list {style}\n"));
+        }
+        for _ in 0..random(3) {
             let spaces: Vec<usize> = sql.match_indices([' ', '\n']).map(|(i, _)| i).collect();
             let word = ["ignore", "ignore-start", "ignore-end", "ignore-end"][random(4)];
             let c = [format!("\n-- renkov: {word}\n"), format!(" /* renkov: {word} */ "), format!(" -- renkov: {word}\n")];

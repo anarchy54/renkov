@@ -7,8 +7,8 @@
 
 use crate::keywords::*;
 use crate::lexer::{Comment, Kind, Token};
-use crate::printer::Cmd;
-use crate::{Case, CommaStyle, Options};
+use crate::printer::{flat_width, Cmd, Source};
+use crate::{Case, CommaStyle, Directive, ListStyle, Options};
 
 pub type R<T = ()> = Result<T, &'static str>;
 
@@ -33,6 +33,10 @@ enum Sep {
     Pack,
     /// One per line; keeps empty lines.
     Hard,
+    /// Next column of the same line.
+    Column,
+    /// First column of the next line.
+    Row,
 }
 
 pub struct Parser<'a> {
@@ -382,12 +386,13 @@ impl<'a> Parser<'a> {
             _ if blank => Cmd::Blank,
             Sep::Line => Cmd::Line,
             Sep::Pack => Cmd::Pack,
-            Sep::Hard => Cmd::Hard,
+            Sep::Hard | Sep::Row => Cmd::Hard,
+            Sep::Column => Cmd::Pad(1),
         };
         let own = (t.lead.0.max(self.taken), t.lead.1);
         let has_trail = t.trail.0 != t.trail.1;
         self.taken = self.taken.max(t.lead.1);
-        if self.opts.comma_style == CommaStyle::Leading && sep != Sep::Pack {
+        if self.opts.comma_style == CommaStyle::Leading && matches!(sep, Sep::Line | Sep::Hard) {
             if has_trail {
                 self.write_trail(t.trail);
             }
@@ -419,6 +424,99 @@ impl<'a> Parser<'a> {
             n += 1;
         }
         Ok(n)
+    }
+
+    /// The comment right above the current token, the first of a list, that sets the
+    /// layout of the list.
+    fn list_style(&self) -> Option<(u32, ListStyle)> {
+        let lead = self.cur().lead;
+        (lead.0..lead.1).rev().find_map(|i| {
+            let c = &self.comments[i as usize];
+            match Directive::parse(&self.text[c.start as usize..c.end as usize]) {
+                Some(Directive::List(style)) if c.own => Some((i, style)),
+                _ => None,
+            }
+        })
+    }
+
+    /// `list` in the layout of a comment, or with `sep` if there is none. Returns the
+    /// number of items.
+    fn styled_list(&mut self, sep: Sep, item: impl Fn(&mut Self) -> R) -> R<usize> {
+        // The comment breaks the group around the list, so that `Line` is a line break.
+        match self.list_style() {
+            None => self.list(sep, item),
+            Some((_, ListStyle::Fill)) => self.list(Sep::Pack, item),
+            Some((_, ListStyle::Columns(1))) => self.list(Sep::Line, item),
+            Some((_, ListStyle::Columns(n))) => self.columns(n, item),
+            Some((comment, ListStyle::Keep)) => self.kept_list(comment, item),
+        }
+    }
+
+    /// A list with `columns` aligned items per line. Comments that need the rest of the
+    /// line or one of their own end the line early.
+    fn columns(&mut self, columns: usize, item: impl Fn(&mut Self) -> R) -> R<usize> {
+        // Column, start and end of the items that others follow on the same line.
+        let mut cells: Vec<(usize, usize, usize)> = Vec::new();
+        self.write_lead(self.cur().lead);
+        let (mut n, mut column, mut start) = (1, 0, self.cmds.len());
+        item(self)?;
+        while self.op(",") {
+            let comments = self.tokens[self.pos - 1].trail.0..self.at(1).lead.1;
+            let comment = self.comments[comments.start as usize..comments.end as usize].iter().any(|c| c.line || c.own);
+            if comment || column + 1 == columns {
+                self.comma(Sep::Row);
+                column = 0;
+                start = self.cmds.len();
+            } else {
+                let from = self.cmds.len();
+                self.comma(Sep::Column);
+                let pad = from + self.cmds[from..].iter().position(|c| matches!(c, Cmd::Pad(_))).unwrap_or(0);
+                cells.push((column, start, pad));
+                column += 1;
+                start = pad + 1;
+            }
+            item(self)?;
+            n += 1;
+        }
+        let src = Source { text: self.text, tokens: self.tokens, comments: self.comments };
+        let widths: Option<Vec<u32>> = cells.iter().map(|c| flat_width(&self.cmds[c.1..c.2], &src)).collect();
+        // Nothing is aligned if an item needs several lines.
+        if let Some(widths) = widths {
+            let mut max = vec![0; columns.min(n)];
+            for (cell, w) in cells.iter().zip(&widths) {
+                max[cell.0] = w.max(&max[cell.0]).to_owned();
+            }
+            for (cell, w) in cells.iter().zip(&widths) {
+                self.cmds[cell.2] = Cmd::Pad(max[cell.0] - w + 1);
+            }
+        }
+        Ok(n)
+    }
+
+    /// Writes the source text of a list from the line below `comment` on.
+    fn kept_list(&mut self, comment: u32, item: impl Fn(&mut Self) -> R) -> R<usize> {
+        self.write_lead((self.cur().lead.0, comment + 1));
+        let from = self.cmds.len();
+        let n = self.list(Sep::Line, item)?;
+        self.cmds.truncate(from);
+        let last = &self.tokens[self.pos - 1];
+        let start = self.comments[comment as usize].end;
+        let line_break = self.text[start as usize..].iter().position(|b| *b == b'\n').unwrap_or(0) as u32;
+        self.push(Cmd::Raw(start + line_break + 1, last.end));
+        self.taken = last.lead.1;
+        self.write_trail(last.trail);
+        Ok(n)
+    }
+
+    /// `( item, item )`
+    fn list_in_brackets(
+        &mut self,
+        open: &'static str,
+        close: &'static str,
+        sep: Sep,
+        item: impl Fn(&mut Self) -> R,
+    ) -> R {
+        self.brackets(open, close, false, |p| p.styled_list(sep, item).map(|_| false))
     }
 
     /// A list that is broken only if it does not fit, whatever is around it.
@@ -495,7 +593,7 @@ impl<'a> Parser<'a> {
 
     /// `(a, b)`
     fn names(&mut self) -> R {
-        self.parens(false, |p| p.list(Sep::Line, Self::name).map(|_| false))
+        self.list_in_brackets("(", ")", Sep::Line, Self::name)
     }
 
     /// The items behind a clause keyword: on the same line if they fit, otherwise
@@ -505,7 +603,7 @@ impl<'a> Parser<'a> {
         let g = self.open_bare();
         self.push(Cmd::Indent);
         self.line();
-        let n = self.list(sep, item)?;
+        let n = self.styled_list(sep, item)?;
         self.block_end();
         self.push(Cmd::Dedent);
         self.close(g, comment || n >= min_broken);
@@ -783,12 +881,20 @@ impl<'a> Parser<'a> {
     }
 
     fn expr_list_in_parens(&mut self) -> R {
-        let sep = self.literal_sep();
-        self.parens(false, |p| p.list(sep, Self::expr_in).map(|_| false))
+        self.list_in_brackets("(", ")", self.list_sep(), Self::expr_in)
     }
 
-    /// Lists that do not fit get a line per item, or are packed if they consist of
-    /// plain literals and `break_lists` is off.
+    /// For lists of values and columns.
+    fn list_sep(&self) -> Sep {
+        if self.opts.break_lists {
+            Sep::Line
+        } else {
+            Sep::Pack
+        }
+    }
+
+    /// Rows like `(1, 2)` that do not fit get a line per item, or are packed if they
+    /// consist of plain literals and `break_lists` is off.
     fn literal_sep(&self) -> Sep {
         if self.opts.break_lists {
             return Sep::Line;
@@ -997,8 +1103,7 @@ impl<'a> Parser<'a> {
     }
 
     fn array(&mut self) -> R {
-        let sep = self.literal_sep();
-        self.brackets("[", "]", false, |p| p.list(sep, Self::expr_in).map(|_| false))
+        self.list_in_brackets("[", "]", self.list_sep(), Self::expr_in)
     }
 
     fn interval_qualifier(&mut self) -> R {
@@ -1392,14 +1497,14 @@ impl<'a> Parser<'a> {
     fn partition_by(&mut self) -> R {
         self.expect(PARTITION)?;
         self.sp_keys(&[BY])?;
-        self.clause_items(usize::MAX, Sep::Line, Self::expr_in)?;
+        self.clause_items(usize::MAX, self.list_sep(), Self::expr_in)?;
         Ok(())
     }
 
     fn order_by(&mut self) -> R {
         self.expect(ORDER)?;
         self.sp_keys(&[BY])?;
-        self.clause_items(usize::MAX, Sep::Line, Self::sort_item)?;
+        self.clause_items(usize::MAX, self.list_sep(), Self::sort_item)?;
         Ok(())
     }
 
@@ -1734,7 +1839,7 @@ impl<'a> Parser<'a> {
             self.sp();
             self.key();
         }
-        self.clause_items(usize::MAX, Sep::Line, |p| {
+        self.clause_items(usize::MAX, self.list_sep(), |p| {
             if p.any(&[ROLLUP, CUBE]) {
                 p.key();
                 p.sp();

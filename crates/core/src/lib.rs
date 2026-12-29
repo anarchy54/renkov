@@ -8,7 +8,7 @@
 //!
 //! Comments can turn formatting off: `-- renkov: ignore` for the statement that it is
 //! in or in front of, `-- renkov: ignore-start` and `-- renkov: ignore-end` for all
-//! text in between.
+//! text in between. `-- renkov: list ..` above the first item sets the layout of a list.
 
 #[cfg(test)]
 mod tests;
@@ -166,6 +166,44 @@ enum Directive {
     Ignore,
     Start,
     End,
+    List(ListStyle),
+}
+
+/// The layout of a list with a comment like `-- renkov: list 3` above its first item.
+#[derive(Clone, Copy, PartialEq)]
+enum ListStyle {
+    /// As many items per line as fit.
+    Fill,
+    /// This many items per line, in columns.
+    Columns(usize),
+    /// As in the source.
+    Keep,
+}
+
+impl Directive {
+    fn parse(comment: &[u8]) -> Option<Directive> {
+        let text = comment.trim_ascii();
+        let text = match text.strip_prefix(b"--") {
+            Some(rest) => rest,
+            None => text.strip_prefix(b"/*")?.strip_suffix(b"*/")?,
+        };
+        let rest = text.trim_ascii().strip_prefix(b"renkov:")?.trim_ascii_start();
+        let mut words = rest.split(|b| b.is_ascii_whitespace()).filter(|w| !w.is_empty());
+        match words.next()? {
+            b"ignore" => Some(Directive::Ignore),
+            b"ignore-start" => Some(Directive::Start),
+            b"ignore-end" => Some(Directive::End),
+            b"list" => Some(Directive::List(match words.next()? {
+                b"fill" => ListStyle::Fill,
+                b"keep" => ListStyle::Keep,
+                n => match std::str::from_utf8(n).ok()?.parse() {
+                    Ok(n @ 1..=1000) => ListStyle::Columns(n),
+                    _ => return None,
+                },
+            })),
+            _ => None,
+        }
+    }
 }
 
 /// Text that is not touched: from an `ignore-start` comment through `ignore-end`.
@@ -203,21 +241,11 @@ impl<'a> Formatter<'a> {
     }
 
     fn directive(&self, c: &Comment) -> Option<Directive> {
-        let text = self.text[c.start as usize..c.end as usize].trim_ascii();
-        let text = match text.strip_prefix(b"--") {
-            Some(rest) => rest,
-            None => text.strip_prefix(b"/*")?.strip_suffix(b"*/")?,
-        };
-        let rest = text.trim_ascii().strip_prefix(b"renkov:")?.trim_ascii_start();
-        match rest.split(|b| b.is_ascii_whitespace()).next()? {
-            b"ignore" => Some(Directive::Ignore),
-            b"ignore-start" => Some(Directive::Start),
-            b"ignore-end" => Some(Directive::End),
-            _ => None,
-        }
+        Directive::parse(&self.text[c.start as usize..c.end as usize])
     }
 
     /// All regions in order. One without an end reaches to the end of the text.
+    #[inline(never)]
     fn regions(&self) -> Vec<Region> {
         let mut regions: Vec<Region> = Vec::new();
         let mut open = false;
@@ -238,6 +266,7 @@ impl<'a> Formatter<'a> {
     }
 
     /// Writes the comments up to the start of `region`, then all of the region.
+    #[inline(never)]
     fn write_region(&mut self, region: &Region, lead_from: u32, source_end: usize, force_blank: bool) {
         if self.range.is_some() {
             self.out.extend_from_slice(&self.text[source_end..region.end]);

@@ -20,7 +20,11 @@ pub enum Cmd {
     Trail(u32),
     /// A comment that has its own line.
     Own(u32),
+    /// The source text between two byte offsets, without adding indentation.
+    Raw(u32, u32),
     Space,
+    /// Spaces that align the columns of a list.
+    Pad(u32),
     /// Space, or a line break if the group is broken.
     Line,
     /// Nothing, or a line break if the group is broken.
@@ -41,6 +45,31 @@ pub enum Cmd {
     Follow,
     Indent,
     Dedent,
+}
+
+/// Width of `cmds` on one line, or `None` if they need several.
+pub fn flat_width(cmds: &[Cmd], src: &Source) -> Option<u32> {
+    let mut w = 0;
+    for c in cmds {
+        w += match *c {
+            Cmd::Tok(k, _) => {
+                let t = &src.tokens[k as usize];
+                text_width(&src.text[t.start as usize..t.end as usize])
+            }
+            Cmd::Inline(k) => {
+                let c = &src.comments[k as usize];
+                text_width(&src.text[c.start as usize..c.end as usize])
+            }
+            Cmd::As => 2,
+            Cmd::Pad(n) => n,
+            Cmd::Space | Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } | Cmd::Follow => 1,
+            Cmd::Hard | Cmd::Blank | Cmd::Own(_) | Cmd::Trail(_) | Cmd::Raw(..) | Cmd::Group { force: true, .. } => {
+                return None
+            }
+            Cmd::Nop | Cmd::Soft | Cmd::Group { .. } | Cmd::GroupEnd | Cmd::WrapEnd | Cmd::Indent | Cmd::Dedent => 0,
+        };
+    }
+    Some(w)
 }
 
 /// Scratch memory, reused between statements.
@@ -175,6 +204,12 @@ impl Printer {
                     let c = &src.comments[k as usize];
                     w += text_width(&src.text[c.start as usize..c.end as usize]);
                 }
+                Cmd::Raw(from, to) => {
+                    let text = &src.text[from as usize..to as usize];
+                    w += text_width(text);
+                    h += text.contains(&b'\n') as u32;
+                }
+                Cmd::Pad(n) => w += n,
                 Cmd::As => w += 2,
                 Cmd::Space | Cmd::Follow => w += 1,
                 Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } => {
@@ -292,6 +327,15 @@ impl Printer {
                     let c = &src.comments[k as usize];
                     out.text(&src.text[c.start as usize..c.end as usize], Case::Preserve);
                     true
+                }
+                Cmd::Raw(from, to) => {
+                    out.bol = out.bol.map(|_| 0);
+                    out.text(&src.text[from as usize..to as usize], Case::Preserve);
+                    false
+                }
+                Cmd::Pad(n) => {
+                    (0..n).for_each(|_| out.space());
+                    false
                 }
                 Cmd::Space => {
                     out.space();

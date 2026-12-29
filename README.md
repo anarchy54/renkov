@@ -83,6 +83,41 @@ select  2;
 - `ignore-end`가 없으면 파일 끝까지 그대로 둡니다.
 - DBeaver에서 **Format active query only** 가 켜져 있으면 커서가 있는 쿼리만 포맷터로 전달되어 앞의 주석이 빠질 수 있습니다. 이때는 주석을 문장 안에 쓰거나 이 옵션을 끕니다.
 
+## 목록 배치 정하기
+
+목록이 `lineWidth`를 넘으면 한 줄에 하나씩 씁니다. 다르게 놓고 싶은 목록이 있으면 첫 값 바로 윗줄에 주석을 답니다.
+
+```sql
+SELECT
+    *
+FROM
+    t
+WHERE
+    x IN (
+        -- renkov: list fill
+        'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r',
+        's', 't', 'u', 'v', 'w', 'x', 'y', 'z'
+    )
+GROUP BY
+    -- renkov: list 3
+    1, 2, 3,
+    4, 5
+```
+
+| 주석 | 배치 |
+| --- | --- |
+| `-- renkov: list fill` | `lineWidth`까지 한 줄에 여러 개를 채우고 넘칠 때만 줄을 바꿉니다 |
+| `-- renkov: list 3` | 한 줄에 3개씩 열을 맞춥니다. 1이면 짧은 목록도 한 줄에 하나씩 씁니다 |
+| `-- renkov: list keep` | 직접 나눈 줄바꿈과 간격을 그대로 둡니다 |
+
+- 주석은 괄호나 `GROUP BY` 같은 키워드의 다음 줄에 혼자 있어야 하고, 그 목록 하나에만 적용됩니다.
+- 우선순위는 다음과 같습니다.
+  1. `ignore`, `ignore-start`와 `ignore-end` 사이: 원본 그대로 두고 `list` 주석도 무시합니다.
+  2. `list` 주석: 설정보다 우선합니다. `list 3`은 `lineWidth`를 넘더라도 한 줄에 3개씩 놓습니다.
+  3. `breakLists` 설정: 켜져 있으면 `lineWidth`를 넘을 때 한 줄에 하나씩, 꺼져 있으면 `list fill`처럼 채웁니다.
+- 목록 안의 다른 목록에는 바깥쪽 주석이 적용되지 않습니다. 바깥쪽이 `list keep`이면 안쪽도 그대로 둡니다.
+- `IN (...)`, `ARRAY[...]`, `SELECT`, `GROUP BY`, `ORDER BY`, `PARTITION BY`, `INSERT`의 컬럼 목록에서 쓸 수 있습니다. 함수 인자에는 적용되지 않습니다.
+
 ## DBeaver
 
 플러그인으로 설치합니다. exe나 DLL이 없는 순수 Java 플러그인입니다. DBeaver 26.3에서 설치와 동작을 확인했습니다.
