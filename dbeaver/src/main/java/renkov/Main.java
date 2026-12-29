@@ -13,6 +13,8 @@ public final class Main {
         byte[] output = input;
         try {
             Map<String, String> options = Options.fromHome();
+            // The input can be a part of a script, see DBeaverFormatter.
+            options.putIfAbsent("add-semicolon", "false");
             for (int i = 0; i < args.length; i++) {
                 String[] option = args[i].replaceFirst("^--", "").split("=", 2);
                 options.put(option[0], option.length == 2 ? option[1] : args[++i]);

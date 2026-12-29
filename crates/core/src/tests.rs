@@ -1,14 +1,19 @@
 use crate::*;
 
+/// The defaults, but without adding semicolons, so that they do not clutter the tests.
+fn plain() -> Options {
+    Options { add_semicolon: false, ..Options::default() }
+}
+
 fn fmt(sql: &str) -> String {
-    let r = format(sql, &Options::default());
+    let r = format(sql, &plain());
     assert_eq!(r.problems, [], "{sql}");
-    assert_eq!(format(&r.text, &Options::default()).text, r.text, "not stable");
+    assert_eq!(format(&r.text, &plain()).text, r.text, "not stable");
     r.text
 }
 
 fn with(sql: &str, options: &[(&str, &str)]) -> String {
-    let mut o = Options::default();
+    let mut o = plain();
     for (k, v) in options {
         o.set(k, v).unwrap();
     }
@@ -37,19 +42,19 @@ fn golden_files() {
 
 #[test]
 fn invalid_statements_are_kept() {
-    let r = format("select  1;select  a  from ;\nselect  2", &Options::default());
+    let r = format("select  1;select  a  from ;\nselect  2", &plain());
     assert_eq!(r.text, "SELECT\n    1;\n\nselect  a  from ;\n\nSELECT\n    2");
     assert_eq!(r.problems.len(), 1);
     let p = &r.problems[0];
     assert_eq!((p.line, p.column), (1, 27));
     assert_eq!(&r.text[p.formatted_start..p.formatted_start + 1], ";");
-    assert_eq!(format("select 'a", &Options::default()).text, "select 'a");
+    assert_eq!(format("select 'a", &plain()).text, "select 'a");
 }
 
 #[test]
 fn invalid_routine_is_kept_as_a_whole() {
     let sql = "create function f() returns int begin return 1; oops; if a then return 2; end if; end;";
-    let r = format(&format!("{sql}\nselect  1"), &Options::default());
+    let r = format(&format!("{sql}\nselect  1"), &plain());
     assert_eq!(r.text, format!("{sql}\n\nSELECT\n    1"));
 }
 
@@ -70,7 +75,7 @@ fn minus_signs_do_not_become_a_comment() {
 fn line_breaks_and_encodings() {
     assert_eq!(fmt("select 1;\r\nselect a,b\r\n"), "SELECT\r\n    1;\r\n\r\nSELECT\r\n    a,\r\n    b\r\n");
     // CP949, as saved by some editors on Windows.
-    let (out, problems) = format_bytes(b"select '\xc7\xd1\xb1\xdb'", None, &Options::default());
+    let (out, problems) = format_bytes(b"select '\xc7\xd1\xb1\xdb'", None, &plain());
     assert_eq!((out.as_slice(), problems.len()), (&b"SELECT\n    '\xc7\xd1\xb1\xdb'"[..], 0));
 }
 
@@ -135,7 +140,8 @@ fn ignore_comments() {
         fmt("select 1;\n-- renkov: ignore\nselect  a,b\n  from t; -- x\nselect 1;\n"),
         format!("{one}\n-- renkov: ignore\nselect  a,b\n  from t; -- x\n\n{one}")
     );
-    // Inside of the statement, as a block comment and with a reason.
+    // All of the statement if there is nothing right below. Also as a block comment and
+    // with a reason.
     assert_eq!(fmt("select  a, /*renkov:ignore by hand */ b"), "select  a, /*renkov:ignore by hand */ b");
     assert_eq!(fmt("-- renkov: ignored\nselect  a"), "-- renkov: ignored\nSELECT\n    a");
     // Not reported either.
@@ -147,18 +153,64 @@ fn ignore_comments() {
     assert_eq!(fmt(&format!("{off}\n{off}\n")), format!("{off}\n\n{off}\n"));
     // Comments behind the end are not lost.
     let sql = "-- renkov: ignore-start\nselect /* renkov: ignore-end */ -- c\n  a;";
-    assert!(format(sql, &Options::default()).text.contains("-- c\n"));
+    assert!(format(sql, &plain()).text.contains("-- c\n"));
     // Without an end, up to the end of the text.
     let open = "-- renkov: ignore-start\nselect  1;\nselect  2;\n";
     assert_eq!(fmt(open), open);
-    // A region that starts or ends inside of a statement keeps the whole statement.
-    let part = "select  a,\n-- renkov: ignore-start\n  b,\n-- renkov: ignore-end\n  c;";
+    // A region that does not have its own lines, or no end, keeps the whole statement.
+    let part = "select  a, -- renkov: ignore-start\n  b,\n-- renkov: ignore-end\n  c;";
     assert_eq!(fmt(&format!("{part}\nselect 1;\n")), format!("{part}\n\n{one}"));
 
     let sql = format!("{off}\nselect  2;\nselect  3;");
     let at = sql.find('2').unwrap();
-    let r = format_range(&sql, Some(at..at + 1), &Options::default());
+    let r = format_range(&sql, Some(at..at + 1), &plain());
     assert_eq!(r.text, format!("{off}\nSELECT\n    2;\nselect  3;"));
+}
+
+#[test]
+fn ignore_parts_of_statements() {
+    let one = |sql: &str, expected: &str| assert_eq!(fmt(sql), expected);
+    // Columns, with the comma in front as well.
+    one(
+        "select a,\n-- renkov: ignore\n  b  +1   as c, -- x\n  d+1",
+        "SELECT\n    a,\n    -- renkov: ignore\n  b  +1   as c, -- x\n    d + 1",
+    );
+    one(
+        "select a\n  -- renkov: ignore\n  , b  +1\n  , c+1",
+        "SELECT\n    a\n    -- renkov: ignore\n  , b  +1,\n    c + 1",
+    );
+    // One condition of a chain, the first or a later one.
+    one(
+        "select 1 from t where\n-- renkov: ignore\n  a  =1 and b=2 or c=3",
+        "SELECT\n    1\nFROM\n    t\nWHERE\n    -- renkov: ignore\n  a  =1 AND b = 2\n    OR c = 3",
+    );
+    one(
+        "delete from t where a=1\n-- renkov: ignore\n and  b=2 and c=3",
+        "DELETE FROM t\nWHERE\n    a = 1\n    -- renkov: ignore\n and  b=2\n    AND c = 3",
+    );
+    // Tables, joins, clauses, queries and branches of CASE.
+    one(
+        "select 1 from a\n-- renkov: ignore\n left  join b on x=y\n join c on x=z\n-- renkov: ignore\ngroup by 1,2\norder by 1,2",
+        "SELECT\n    1\nFROM\n    a\n    -- renkov: ignore\n left  join b on x=y\n    JOIN c ON x = z\n-- renkov: ignore\n\
+         group by 1,2\nORDER BY 1, 2",
+    );
+    one(
+        "with\n-- renkov: ignore\na as (select  1), b as (\n-- renkov: ignore\n  select  2\n) select case\n-- renkov: ignore\n when a  then b else c+1 end",
+        "WITH\n-- renkov: ignore\na as (select  1),\nb AS (\n    -- renkov: ignore\n  select  2\n)\nSELECT\n    CASE\n        \
+         -- renkov: ignore\n when a  then b\n        ELSE c + 1\n    END",
+    );
+    // A region does not have to match columns or conditions.
+    one(
+        "select a+1,\n-- renkov: ignore-start\n  b  +1,\n\n  c  +\n-- renkov: ignore-end\n d+1, e+1 from t",
+        "SELECT\n    a + 1,\n    -- renkov: ignore-start\n  b  +1,\n\n  c  +\n    -- renkov: ignore-end\n    d + 1,\n    e + 1\nFROM\n    t",
+    );
+    one(
+        "select 1 from t where\n-- renkov: ignore-start\n  a>1   and b>2\n  and c  <5  -- c\n-- renkov: ignore-end\n and d=1",
+        "SELECT\n    1\nFROM\n    t\nWHERE\n    -- renkov: ignore-start\n  a>1   and b>2\n  and c  <5  -- c\n    -- renkov: ignore-end\n    AND d = 1",
+    );
+    // Where nothing starts that could be ignored on its own, all of the statement is.
+    let sql = "select  a +\n-- renkov: ignore\n  b from t";
+    one(sql, sql);
 }
 
 #[test]
@@ -179,7 +231,7 @@ fn list_comments() {
         "list keep\n'a','bb',\n     'ccc' -- c\n    )\n    AND y IN (1, 2)"
     );
     let numbers = format!("{}1", "1000, ".repeat(40));
-    assert!(list("fill", &numbers).starts_with(&format!("list fill\n        {}\n", ["1000,"; 15].join(" "))));
+    assert!(list("fill", &numbers).starts_with(&format!("list fill\n        {}\n", ["1000,"; 12].join(" "))));
 
     let clause = |style: &str| {
         let text = fmt(&format!("select 1 from t group by /* c */ -- d\n -- renkov: list {style}\n a,b,\n  c limit 1"));
@@ -205,7 +257,74 @@ fn list_comments() {
     assert!(fmt("select a in ( -- renkov: list 2\n 1, 2)").contains("        1,\n        2\n"));
 }
 
+#[test]
+fn missing_semicolons() {
+    let one = |sql: &str| format(sql, &Options::default()).text;
+    let done = "SELECT\n    1;\n";
+    assert_eq!(one("select 1\n"), done);
+    assert_eq!(one("select 1;\n"), done);
+    assert_eq!(one("select 1 ;"), "SELECT\n    1;");
+    // In front of comments, and only once.
+    assert_eq!(one("select 1 -- c\n"), "SELECT\n    1; -- c\n");
+    assert_eq!(one(&one("select 1 /* c */\n-- d\n")), one("select 1 /* c */\n-- d\n"));
+    assert_eq!(one("select 1\nshow tables"), "SELECT\n    1;\n\nSHOW TABLES;");
+    // Not if it is unsure where the statement ends.
+    assert_eq!(one("select 1\nwith no data"), "SELECT\n    1\n\nwith no data");
+    let sql = "create table t (a int)\nwith -- c\n x (a = 1);";
+    assert!(!one(sql).contains(");\n"), "{}", one(sql));
+    // Not if the statement is wrong or ignored, or if it is a template.
+    for sql in ["select from", "-- renkov: ignore\nselect  1", "", "-- c", "@set x = 1"] {
+        assert_eq!(one(sql), sql);
+    }
+    assert_eq!(one("select a from {{ ref('x') }}"), "SELECT\n    a\nFROM\n    {{ ref('x') }}");
+    assert!(one("select a from t\n-- renkov: ignore\nwhere  b").ends_with("where  b"));
+    assert!(one("select a from t where\n-- renkov: ignore\n  b\nlimit 1").ends_with("LIMIT 1;"));
+}
+
+#[test]
+fn statements_without_semicolon() {
+    let sql = "select * from foo\nexplain\nselect 1";
+    assert_eq!(fmt(sql), "SELECT\n    *\nFROM\n    foo\n\nEXPLAIN\nSELECT\n    1");
+}
+
+#[test]
+fn view_with_wrong_properties() {
+    // This did not come to an end once.
+    let sql = "create view a with x as select 1";
+    assert_eq!(format(sql, &plain()).problems.len(), 1);
+}
+
+/// Tokens are left out or replaced by others. Formatting has to come to an end.
+#[test]
+#[ignore]
+fn fuzz_tokens() {
+    let text = std::fs::read_to_string(std::env::var("CORPUS").unwrap()).unwrap();
+    let scripts: Vec<&str> = text.split('\0').filter(|s| s.len() < 2000).collect();
+    let mut words: Vec<&str> = scripts.iter().flat_map(|s| s.split_whitespace()).filter(|w| w.len() < 20).collect();
+    words.sort_unstable();
+    words.dedup();
+    let mut seed = 1usize;
+    let mut random = |n: usize| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) % n
+    };
+    for sql in &scripts {
+        let lexed = lexer::lex(sql.as_bytes());
+        for t in &lexed.tokens {
+            for word in ["", "(", ")", "with", words[random(words.len())]] {
+                let sql = format!("{} {word} {}", &sql[..t.start as usize], &sql[t.end as usize..]);
+                let (send, done) = std::sync::mpsc::channel();
+                let input = sql.clone();
+                std::thread::spawn(move || send.send(format(&input, &plain())));
+                let result = done.recv_timeout(std::time::Duration::from_secs(5));
+                assert!(result.is_ok(), "{sql}");
+            }
+        }
+    }
+}
+
 /// Directives in random places neither break anything nor touch ignored text.
+/// CORPUS is a file with scripts separated by NUL, see tools/verify.
 #[test]
 #[ignore]
 fn fuzz_directives() {
@@ -227,14 +346,15 @@ fn fuzz_directives() {
             let style = ["1", "2", "3", "fill", "keep"][random(5)];
             sql.insert_str(lines[random(lines.len())], &format!("\n-- renkov: list {style}\n"));
         }
-        for _ in 0..random(3) {
+        for _ in 0..random(5) {
             let spaces: Vec<usize> = sql.match_indices([' ', '\n']).map(|(i, _)| i).collect();
             let word = ["ignore", "ignore-start", "ignore-end", "ignore-end"][random(4)];
-            let c = [format!("\n-- renkov: {word}\n"), format!(" /* renkov: {word} */ "), format!(" -- renkov: {word}\n")];
-            sql.insert_str(spaces[random(spaces.len())], &c[random(3)]);
+            let own = format!("\n-- renkov: {word}\n");
+            let c = [format!(" /* renkov: {word} */ "), format!(" -- renkov: {word}\n"), own.clone(), own.clone(), own.clone(), own];
+            sql.insert_str(spaces[random(spaces.len())], &c[random(6)]);
         }
-        let once = format(&sql, &Options::default());
-        let twice = format(&once.text, &Options::default());
+        let once = format(&sql, &plain());
+        let twice = format(&once.text, &plain());
         // White space next to comments in odd places can still change.
         let dense = |s: &str| s.split_whitespace().collect::<String>();
         assert_eq!(dense(&once.text), dense(&twice.text), "round {round}\n{sql}");
@@ -251,11 +371,13 @@ fn fuzz_directives() {
             text.filter(|t| t != "as").collect::<Vec<_>>()
         };
         assert_eq!(words(&sql, &lexed), words(&once.text, &new), "round {round}\n{sql}");
-        for r in Formatter::new(sql.as_bytes(), &lexed, None, &Options::default()).regions() {
-            assert!(once.text.contains(sql[r.start..r.end].trim_end()), "round {round}\n{sql}\n---\n{}", once.text);
+        for r in Formatter::new(sql.as_bytes(), &lexed, None, &plain()).regions() {
+            let start = &lexed.comments[r.comment as usize];
+            let end = r.last.map_or(r.end, |l| lexed.comments[l as usize].start as usize);
+            assert!(once.text.contains(sql[start.end as usize..end].trim()), "round {round}\n{sql}\n---\n{}", once.text);
         }
         let at = random(sql.len());
-        format_range(&sql, Some(at..at + 1), &Options::default());
+        format_range(&sql, Some(at..at + 1), &plain());
     }
 }
 
@@ -275,13 +397,13 @@ fn added_as() {
 fn range_touches_only_its_statements() {
     let sql = "-- a\nselect  1 ;\n\n\n-- b\nselect  2 ; -- c\nselect  3";
     let at = sql.find('2').unwrap();
-    let r = format_range(sql, Some(at..at + 1), &Options::default());
+    let r = format_range(sql, Some(at..at + 1), &plain());
     assert_eq!(r.text, "-- a\nselect  1 ;\n\n\n-- b\nSELECT\n    2; -- c\nselect  3");
 }
 
 #[test]
 fn nesting_is_limited() {
     let nested = |n: usize| format!("select {}1{}", "(".repeat(n), ")".repeat(n));
-    assert_eq!(format(&nested(100), &Options::default()).problems.len(), 0);
-    assert_eq!(format(&nested(100_000), &Options::default()).problems[0].message, "nested too deeply");
+    assert_eq!(format(&nested(100), &plain()).problems.len(), 0);
+    assert_eq!(format(&nested(100_000), &plain()).problems[0].message, "nested too deeply");
 }

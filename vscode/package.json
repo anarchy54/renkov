@@ -58,7 +58,7 @@
       "properties": {
         "renkov.lineWidth": {
           "type": "integer",
-          "default": 100,
+          "default": 80,
           "minimum": 20,
           "maximum": 1000,
           "markdownDescription": "%lineWidth%"
@@ -143,6 +143,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "%addAs%"
+        },
+        "renkov.addSemicolon": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%addSemicolon%"
         },
         "renkov.showProblems": {
           "type": "boolean",

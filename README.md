@@ -3,7 +3,7 @@
 Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다.
 
 - **Trino 문법 전체를 대상으로 합니다.** SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
-- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자만 바꾸고, 별칭 앞에 생략된 `AS`를 넣습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
+- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자만 바꾸고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
 - **틀린 SQL은 건드리지 않습니다.** 문법에 맞지 않는 문장만 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
 - **템플릿을 이해합니다.** `${var}`, `{{ ref('x') }}`, `{% if %}`, `:param`, `?`, DBeaver의 `@set`
 
@@ -49,7 +49,7 @@ FROM
 
 | 설정 | 기본값 | 값 |
 | --- | --- | --- |
-| `renkov.lineWidth` | `100` | 20 ~ 1000 (한글은 두 칸) |
+| `renkov.lineWidth` | `80` | 20 ~ 1000 (한글은 두 칸) |
 | `renkov.indentWidth` | `4` | 1 ~ 16 |
 | `renkov.useTabs` | `false` | |
 | `renkov.keywordCase` | `upper` | `upper`, `lower`, `preserve` |
@@ -62,26 +62,47 @@ FROM
 | `renkov.breakCase` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
 | `renkov.breakLists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 | `renkov.addAs` | `true` | `AS`가 생략된 별칭에 `AS`를 넣습니다 |
+| `renkov.addSemicolon` | `true` | 끝에 `;`가 없는 문장에 `;`를 넣습니다. Jinja 템플릿이 있는 파일(dbt)에는 넣지 않습니다 |
 | `renkov.showProblems` | `true` | 포맷하지 못한 문장 표시 |
 
 ## 포맷하지 않을 부분 표시하기
 
-주석으로 표시한 부분은 원본 그대로 둡니다. VS Code와 DBeaver에서 똑같이 동작합니다.
+주석으로 표시한 부분은 원본을 한 글자도 바꾸지 않습니다. 주석은 한 줄을 혼자 차지해야 합니다.
 
 ```sql
--- renkov: ignore
-select a,b from t;   -- 이 문장 하나만 그대로 둡니다
-
--- renkov: ignore-start
-select  1;           -- ignore-end가 나올 때까지 모두 그대로 둡니다
-select  2;
--- renkov: ignore-end
+SELECT
+    a.id,
+    -- renkov: ignore
+    (a.x*0.3 + a.y*0.7)
+      / nullif(a.z, 0)   as score, -- 이 컬럼만 그대로 둡니다
+    a.name
+FROM
+    t AS a
+WHERE
+    -- renkov: ignore-start
+    a.x>10   and a.y>20
+    and a.z  <5                    -- 이 구간만 그대로 둡니다
+    -- renkov: ignore-end
+    AND a.w = 1;
 ```
 
-- `/* renkov: ignore */`처럼 써도 되고, 뒤에 이유를 적어도 됩니다. 예: `-- renkov: ignore 손으로 정렬함`
-- 문장 단위로 동작합니다. 문장 중간에 쓰면 그 문장 전체를 그대로 둡니다.
-- `ignore-end`가 없으면 파일 끝까지 그대로 둡니다.
-- DBeaver에서 **Format active query only** 가 켜져 있으면 커서가 있는 쿼리만 포맷터로 전달되어 앞의 주석이 빠질 수 있습니다. 이때는 주석을 문장 안에 쓰거나 이 옵션을 끕니다.
+`-- renkov: ignore`는 바로 아래에서 시작하는 것 하나에 적용됩니다.
+
+| 주석 위치 | 그대로 두는 범위 |
+| --- | --- |
+| 문장 위 | 문장 전체 |
+| 컬럼, `GROUP BY` 항목, 함수 인자 같은 목록의 항목 위 | 그 항목 |
+| 조건이나 `AND`, `OR` 위 | 그 조건 하나 |
+| `FROM`, `WHERE`, `GROUP BY`, `ORDER BY`, `LIMIT` 등의 위 | 그 절 전체 |
+| `JOIN` 위 | 그 조인과 `ON` 조건 |
+| CTE 이름 위 | 그 CTE 전체 |
+| 괄호 안의 `SELECT` 위 | 그 서브쿼리 전체 |
+| `WHEN`, `ELSE` 위 | 그 분기 |
+
+- `-- renkov: ignore-start`와 `-- renkov: ignore-end` 사이는 항목이나 조건의 경계와 맞지 않아도, 여러 문장에 걸쳐도 그대로 둡니다. `ignore-end`가 없으면 파일 끝까지 그대로 둡니다.
+- 식 중간처럼 따로 떼어 낼 것이 없는 곳에 쓰거나 다른 코드와 같은 줄에 쓰면 그 문장 전체를 그대로 둡니다.
+- 뒤에 이유를 적어도 됩니다. 예: `-- renkov: ignore 손으로 정렬함`
+- DBeaver에서 **Format active query only** 가 켜져 있으면 커서가 있는 쿼리만 포맷터로 전달되어 문장 위의 주석이 빠질 수 있습니다. 이때는 이 옵션을 끕니다.
 
 ## 목록 배치 정하기
 
@@ -95,8 +116,8 @@ FROM
 WHERE
     x IN (
         -- renkov: list fill
-        'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r',
-        's', 't', 'u', 'v', 'w', 'x', 'y', 'z'
+        'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n',
+        'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z'
     )
 GROUP BY
     -- renkov: list 3
@@ -139,6 +160,8 @@ comma-style=leading
 break-select=false
 ```
 
+DBeaver에서는 `;`를 넣지 않습니다. DBeaver는 보통 커서가 있는 쿼리를 `;` 없이 플러그인에 넘겨주는데, 플러그인은 뒤에 `;`가 이미 있는지 알 수 없어 `;;`가 될 수 있기 때문입니다. **Format active query only** 를 끄고 항상 스크립트 전체를 포맷한다면 `add-semicolon=true`를 적어 켤 수 있습니다.
+
 ### 플러그인을 설치할 수 없을 때
 
 `External formatter`로도 쓸 수 있습니다. **Command line** 에 다음 중 하나를 넣고 **Use temp file** 은 끈 상태로 둡니다. 경로는 **큰따옴표로 감싸야** 합니다. 따옴표가 없으면 DBeaver가 Windows 경로의 `\t`, `\n`을 잘못 읽습니다.
@@ -156,6 +179,8 @@ renkov --write a.sql b.sql  # 파일을 직접 수정
 renkov --check *.sql        # 포맷이 안 된 파일이 있으면 종료 코드 1
 renkov --help
 ```
+
+표준 입력은 스크립트의 일부일 수 있어서 `;`를 넣지 않습니다. `--add-semicolon true`를 주면 넣습니다.
 
 ## 개발
 

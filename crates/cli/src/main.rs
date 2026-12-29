@@ -14,7 +14,7 @@ Statements that cannot be parsed are left as they are and reported on stderr.
   -w, --write                    change the files
   -c, --check                    exit with 1 if a file is not formatted
   -q, --quiet                    do not report statements that were left as they are
-      --line-width N             default 100
+      --line-width N             default 80
       --indent-width N           default 4
       --use-tabs true|false      default false
       --keyword-case CASE        upper (default), lower or preserve
@@ -29,6 +29,9 @@ Statements that cannot be parsed are left as they are and reported on stderr.
       --break-lists true|false   one value per line in lists like IN (1, 2) that do not
                                  fit on one line, instead of filling lines, default true
       --add-as true|false        write AS in front of every alias, default true
+      --add-semicolon true|false write a missing semicolon at the end of a statement,
+                                 default true for files and false for stdin, which
+                                 can be a part of a script
   -V, --version
   -h, --help
 ";
@@ -45,6 +48,7 @@ struct Args {
 
 fn parse_args() -> Result<Option<Args>, String> {
     let mut a = Args { files: Vec::new(), write: false, check: false, quiet: false, options: Options::default() };
+    let mut semicolon = None;
     let mut args = std::env::args_os().skip(1).map(|s| s.to_string_lossy().into_owned());
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -70,12 +74,16 @@ fn parse_args() -> Result<Option<Args>, String> {
                         }
                     };
                     a.options.set(&name, &value)?;
+                    if name == "add-semicolon" {
+                        semicolon = Some(a.options.add_semicolon);
+                    }
                 }
                 None if arg.starts_with('-') => return Err(format!("unknown option '{arg}'")),
                 None => a.files.push(arg),
             },
         }
     }
+    a.options.add_semicolon = semicolon.unwrap_or(!a.files.is_empty());
     if a.write && a.files.is_empty() {
         return Err("--write needs a file".to_owned());
     }

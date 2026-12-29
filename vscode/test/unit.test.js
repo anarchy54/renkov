@@ -14,10 +14,10 @@ before(async () => {
 });
 
 test("formats and passes options on", () => {
-  assert.equal(renkov.format("select a,b from t", {}).text, "SELECT\n    a,\n    b\nFROM\n    t");
+  assert.equal(renkov.format("select a,b from t", {}).text, "SELECT\n    a,\n    b\nFROM\n    t;");
   assert.equal(
     renkov.format("SELECT a,b FROM t", { "keyword-case": "lower", "indent-width": 2, "comma-style": "leading" }).text,
-    "select\n  a\n  , b\nfrom\n  t",
+    "select\n  a\n  , b\nfrom\n  t;",
   );
 });
 
@@ -40,7 +40,7 @@ test("survives large and deeply nested input", () => {
   assert.equal(renkov.format(large, {}).problems.length, 0);
   assert.equal(renkov.format(`select ${"(".repeat(290)}1${")".repeat(290)}`, {}).problems.length, 1);
   assert.equal(renkov.format(`select ${"(".repeat(140)}1${")".repeat(140)}`, {}).problems.length, 0);
-  assert.equal(renkov.format("select 1", {}).text, "SELECT\n    1");
+  assert.equal(renkov.format("select 1", {}).text, "SELECT\n    1;");
 });
 
 test("difference finds the smallest edit", () => {

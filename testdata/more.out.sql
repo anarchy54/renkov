@@ -23,7 +23,10 @@ SELECT
     user_id,
     date_diff(
         'day',
-        first_value(created_at) OVER (PARTITION BY user_id ORDER BY created_at ASC),
+        first_value(created_at) OVER (
+            PARTITION BY user_id
+            ORDER BY created_at ASC
+        ),
         last_value(created_at) OVER (
             PARTITION BY user_id
             ORDER BY created_at ASC
@@ -144,14 +147,16 @@ SELECT
         EMPTY ARRAY ON EMPTY
         ERROR ON ERROR
     ) AS j,
-    listagg(name, ',' ON OVERFLOW TRUNCATE '...' WITH COUNT) WITHIN GROUP (ORDER BY name) FILTER (
-        WHERE name <> ''
-    ),
+    listagg(name, ',' ON OVERFLOW TRUNCATE '...' WITH COUNT) WITHIN GROUP (
+        ORDER BY name
+    ) FILTER (WHERE name <> ''),
     map_filter(m, (k, v) -> v > 10 AND k <> 'x'),
     reduce(
         arr,
         cast(ROW(0.0, 0) AS ROW(sum DOUBLE, count INTEGER)),
-        (s, x) -> cast(ROW(x + s.sum, s.count + 1) AS ROW(sum DOUBLE, count INTEGER)),
+        (s, x) -> cast(
+            ROW(x + s.sum, s.count + 1) AS ROW(sum DOUBLE, count INTEGER)
+        ),
         s -> if(s.count = 0, NULL, s.sum / s.count)
     );
 
@@ -173,7 +178,12 @@ FROM
 SELECT
     *
 FROM
-    TABLE(exclude_columns(input => TABLE(orders), columns => DESCRIPTOR(clerk, comment)));
+    TABLE(
+        exclude_columns(
+            input => TABLE(orders),
+            columns => DESCRIPTOR(clerk, comment)
+        )
+    );
 
 SELECT
     *

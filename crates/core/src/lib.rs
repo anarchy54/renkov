@@ -4,11 +4,11 @@
 //! left exactly as it was and reported, and so is a statement whose formatted text
 //! would not consist of the same tokens and comments. Formatting can therefore
 //! change white space and the case of keywords and add a missing `AS` in front of an
-//! alias, but never change the meaning.
+//! alias or semicolon behind a statement, but never change the meaning.
 //!
-//! Comments can turn formatting off: `-- renkov: ignore` for the statement that it is
-//! in or in front of, `-- renkov: ignore-start` and `-- renkov: ignore-end` for all
-//! text in between. `-- renkov: list ..` above the first item sets the layout of a list.
+//! Comments can turn formatting off: `-- renkov: ignore` for the statement, clause,
+//! column, condition and so on below it, `-- renkov: ignore-start` and
+//! `-- renkov: ignore-end` for all text in between. `-- renkov: list ..` above the first item sets the layout of a list.
 
 #[cfg(test)]
 mod tests;
@@ -56,12 +56,15 @@ pub struct Options {
     pub break_lists: bool,
     /// Write `AS` in front of every alias.
     pub add_as: bool,
+    /// Write a semicolon behind statements without one. Texts with Jinja templates, as
+    /// used by dbt, are left alone, because it does not belong there.
+    pub add_semicolon: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Options {
-            line_width: 100,
+            line_width: 80,
             indent_width: 4,
             use_tabs: false,
             keyword_case: Case::Upper,
@@ -74,6 +77,7 @@ impl Default for Options {
             break_case: true,
             break_lists: true,
             add_as: true,
+            add_semicolon: true,
         }
     }
 }
@@ -113,6 +117,7 @@ impl Options {
             "break-case" => self.break_case = flag()?,
             "break-lists" => self.break_lists = flag()?,
             "add-as" => self.add_as = flag()?,
+            "add-semicolon" => self.add_semicolon = flag()?,
             _ => return Err(format!("unknown option '{name}'")),
         }
         Ok(())
@@ -181,6 +186,11 @@ enum ListStyle {
 }
 
 impl Directive {
+    /// Is it about text that is not formatted?
+    fn is_ignore(self) -> bool {
+        matches!(self, Directive::Ignore | Directive::Start | Directive::End)
+    }
+
     fn parse(comment: &[u8]) -> Option<Directive> {
         let text = comment.trim_ascii();
         let text = match text.strip_prefix(b"--") {
@@ -210,6 +220,8 @@ impl Directive {
 struct Region {
     /// Index of the first comment.
     comment: u32,
+    /// Index of the last comment, if there is one.
+    last: Option<u32>,
     start: usize,
     end: usize,
 }
@@ -253,11 +265,13 @@ impl<'a> Formatter<'a> {
             match self.directive(c) {
                 Some(Directive::Start) if !open => {
                     open = true;
-                    regions.push(Region { comment: i as u32, start: c.start as usize, end: self.text.len() });
+                    regions.push(Region { comment: i as u32, last: None, start: c.start as usize, end: self.text.len() });
                 }
                 Some(Directive::End) if open => {
                     open = false;
-                    regions.last_mut().unwrap().end = c.end as usize;
+                    let region = regions.last_mut().unwrap();
+                    region.last = Some(i as u32);
+                    region.end = c.end as usize;
                 }
                 _ => {}
             }
@@ -304,7 +318,10 @@ impl<'a> Formatter<'a> {
         let mut source_end = 0;
         // Comments before this index have been written.
         let mut taken = 0;
+        // The previous statement is complete, so that `pos` is surely the start of another.
+        let mut complete = true;
 
+        let add_semicolon = self.opts.add_semicolon && self.settle && !self.text.windows(2).any(|w| w == b"{{" || w == b"{%");
         let regions = self.regions();
         let mut regions = regions.iter().peekable();
 
@@ -316,6 +333,7 @@ impl<'a> Formatter<'a> {
                 taken = comments.partition_point(|c| (c.start as usize) < region.end) as u32;
                 source_end = region.end;
                 previous_multiline = true;
+                complete = false;
                 continue;
             }
             if first.kind == Kind::Eof {
@@ -337,16 +355,33 @@ impl<'a> Formatter<'a> {
             }
             let mut end = if taken > last.lead.1 { comments[taken as usize - 1].end } else { last.end } as usize;
             let lead = lead_from..first.lead.1;
-            let mut ignored =
-                comments[lead.start as usize..taken as usize].iter().any(|c| self.directive(c) == Some(Directive::Ignore));
-            // A region that starts inside of the statement.
+            let directive = |c: u32| self.directive(&comments[c as usize]);
+            // A comment that is not above a part of the statement counts for all of it.
+            let mut ignored = (lead.start..taken).any(|c| {
+                (c < lead.end || !comments[c as usize].own) && directive(c) == Some(Directive::Ignore)
+            });
+            // Regions that start inside of the statement.
+            let mut inside = Vec::new();
             while let Some(region) = regions.next_if(|r| r.start < end) {
-                ignored = true;
-                end = end.max(region.end);
-                next += tokens[next..].iter().take_while(|t| t.kind != Kind::Eof && (t.start as usize) < end).count();
-                taken = comments.partition_point(|c| (c.start as usize) < end) as u32;
+                match region.last {
+                    Some(last) if region.end <= end => {
+                        ignored |= !comments[region.comment as usize].own || !comments[last as usize].own;
+                        inside.push((region.comment, last));
+                    }
+                    _ => {
+                        ignored = true;
+                        end = end.max(region.end);
+                        next += tokens[next..].iter().take_while(|t| t.kind != Kind::Eof && (t.start as usize) < end).count();
+                        taken = comments.partition_point(|c| (c.start as usize) < end) as u32;
+                    }
+                }
+            }
+            let partly = !ignored && (lead.end..taken).any(|c| directive(c).is_some_and(Directive::is_ignore));
+            if partly && parsed.is_ok() {
+                ignored = !parser.write_ignored(lead.end, &inside);
             }
 
+            let was_complete = std::mem::replace(&mut complete, parsed.is_ok() && next == parser.pos || self.is_command(pos));
             let lead_start = if lead.is_empty() { first.start } else { comments[lead.start as usize].start } as usize;
 
             if self.range.as_ref().is_some_and(|r| r.end <= lead_start || r.start >= end) {
@@ -357,6 +392,12 @@ impl<'a> Formatter<'a> {
                 continue;
             }
 
+            let semicolon = add_semicolon
+                && !ignored
+                && parsed.is_ok()
+                && self.is_alone(pos, next, was_complete)
+                && parser.add_semicolon();
+
             let mut body = Vec::new();
             let mut problem = None;
             match parsed {
@@ -364,9 +405,10 @@ impl<'a> Formatter<'a> {
                 Ok(()) => {
                     let added = parser.cmds.iter().filter(|c| **c == printer::Cmd::As).count();
                     printer.print(&parser.cmds, &src, self.opts, self.newline, &mut body);
-                    if !self.same_tokens(&body, pos, next, taken, added) {
+                    if !self.same_tokens(&body, pos, next, taken, added, semicolon) {
                         body.clear();
-                        problem = Some((pos, "cannot be formatted safely".to_owned()));
+                        ignored = partly;
+                        problem = (!partly).then(|| (pos, "cannot be formatted safely".to_owned()));
                     } else if self.settle && taken > first.lead.1 {
                         // A comment in an unusual place may have moved to a better one,
                         // which can change the layout. Formatting again settles that.
@@ -420,6 +462,22 @@ impl<'a> Formatter<'a> {
             }
         }
         (self.out, self.problems)
+    }
+
+    /// Whether the tokens are surely a whole statement: what looks like the next one could
+    /// be a clause unknown to the parser, and an ignored region could end within a statement.
+    #[inline(never)]
+    fn is_alone(&self, pos: usize, next: usize, complete: bool) -> bool {
+        let tokens = &self.lexed.tokens;
+        if pos > 0 && !complete && !self.is_op(&tokens[pos - 1], b";") {
+            return false;
+        }
+        if tokens[next].kind == Kind::Eof || self.is_op(&tokens[next - 1], b";") || self.is_command(next) {
+            return true;
+        }
+        let mut parser = parser::Parser::new(self.text, tokens, &self.lexed.comments, self.opts);
+        parser.reset(next);
+        self.parse_statement(&mut parser).is_ok()
     }
 
     fn parse_statement(&self, p: &mut parser::Parser) -> parser::R {
@@ -507,12 +565,12 @@ impl<'a> Formatter<'a> {
     }
 
     /// Checks that `body` consists of the tokens `from..to` and their comments, plus
-    /// `added` times the keyword `AS`.
+    /// `added` times the keyword `AS` and a `semicolon`.
     #[inline(never)]
-    fn same_tokens(&self, body: &[u8], from: usize, to: usize, comments_to: u32, added: usize) -> bool {
+    fn same_tokens(&self, body: &[u8], from: usize, to: usize, comments_to: u32, added: usize, semicolon: bool) -> bool {
         let old = &self.lexed.tokens[from..to];
         let new = lexer::lex(body);
-        if new.tokens.len() != old.len() + added + 1 {
+        if new.tokens.len() != old.len() + added + semicolon as usize + 1 {
             return false;
         }
         let mut new_tokens = new.tokens.iter();
@@ -528,7 +586,7 @@ impl<'a> Formatter<'a> {
             let y = &body[b.start as usize..b.end as usize];
             a.kind == b.kind && if a.kind == Kind::Word { x.eq_ignore_ascii_case(y) } else { x == y }
         });
-        if !same {
+        if !same || semicolon && !new_tokens.next().is_some_and(|t| &body[t.start as usize..t.end as usize] == b";") {
             return false;
         }
         let all = &self.lexed.comments;

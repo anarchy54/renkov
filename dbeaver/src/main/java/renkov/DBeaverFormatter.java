@@ -10,6 +10,9 @@ public class DBeaverFormatter implements SQLFormatter {
     public String format(String source, SQLFormatterConfiguration configuration) {
         try {
             Map<String, String> options = Options.fromHome();
+            // DBeaver usually passes one query without the semicolon behind it, and there is
+            // no way to tell. Another one would be added every time.
+            options.putIfAbsent("add-semicolon", "false");
             return Renkov.shared().format(source, options).text;
         } catch (Exception e) {
             System.err.println("renkov: " + e);

@@ -12,6 +12,8 @@ pub enum Cmd {
     Nop,
     /// Token text.
     Tok(u32, Case),
+    /// The last token of a statement, with a semicolon that is not in the source.
+    Last(u32, Case),
     /// The keyword `AS`, which is not in the source.
     As,
     /// A block comment inside a line.
@@ -55,6 +57,10 @@ pub fn flat_width(cmds: &[Cmd], src: &Source) -> Option<u32> {
             Cmd::Tok(k, _) => {
                 let t = &src.tokens[k as usize];
                 text_width(&src.text[t.start as usize..t.end as usize])
+            }
+            Cmd::Last(k, _) => {
+                let t = &src.tokens[k as usize];
+                text_width(&src.text[t.start as usize..t.end as usize]) + 1
             }
             Cmd::Inline(k) => {
                 let c = &src.comments[k as usize];
@@ -204,6 +210,10 @@ impl Printer {
                     let c = &src.comments[k as usize];
                     w += text_width(&src.text[c.start as usize..c.end as usize]);
                 }
+                Cmd::Last(k, _) => {
+                    let t = &src.tokens[k as usize];
+                    w += text_width(&src.text[t.start as usize..t.end as usize]) + 1;
+                }
                 Cmd::Raw(from, to) => {
                     let text = &src.text[from as usize..to as usize];
                     w += text_width(text);
@@ -306,6 +316,12 @@ impl Printer {
                     out.text(&src.text[t.start as usize..t.end as usize], case);
                     false
                 }
+                Cmd::Last(k, case) => {
+                    let t = &src.tokens[k as usize];
+                    out.text(&src.text[t.start as usize..t.end as usize], case);
+                    out.text(b";", Case::Preserve);
+                    false
+                }
                 Cmd::As => {
                     out.text(b"AS", if lower { Case::Lower } else { Case::Upper });
                     false
@@ -329,6 +345,7 @@ impl Printer {
                     true
                 }
                 Cmd::Raw(from, to) => {
+                    // The text starts with its own indentation.
                     out.bol = out.bol.map(|_| 0);
                     out.text(&src.text[from as usize..to as usize], Case::Preserve);
                     false

@@ -39,6 +39,15 @@ enum Sep {
     Row,
 }
 
+/// A part of a statement that is not formatted, for example a column or a condition.
+#[derive(Clone, Copy)]
+struct Unit {
+    /// The comment above it.
+    comment: u32,
+    /// The token behind it.
+    end: usize,
+}
+
 pub struct Parser<'a> {
     text: &'a [u8],
     tokens: &'a [Token],
@@ -48,6 +57,12 @@ pub struct Parser<'a> {
     pub pos: usize,
     /// Comments below this index have been written.
     pub taken: u32,
+    /// Units of the statement with an `ignore` comment above them.
+    kept: Vec<Unit>,
+    /// `ignore` comments below this index belong to a unit.
+    claimed: u32,
+    /// The unit that starts with the `AND` or `OR` in front of the next condition.
+    condition: Option<Unit>,
     depth: u32,
     /// The text ended where a token was needed.
     overrun: bool,
@@ -63,7 +78,21 @@ const STATEMENT_START: &[Kw] = &[
 
 impl<'a> Parser<'a> {
     pub fn new(text: &'a [u8], tokens: &'a [Token], comments: &'a [Comment], opts: &'a Options) -> Self {
-        Parser { text, tokens, comments, opts, cmds: Vec::new(), pos: 0, taken: 0, depth: 0, overrun: false, nearest: false }
+        Parser {
+            text,
+            tokens,
+            comments,
+            opts,
+            cmds: Vec::new(),
+            pos: 0,
+            taken: 0,
+            kept: Vec::new(),
+            claimed: 0,
+            condition: None,
+            depth: 0,
+            overrun: false,
+            nearest: false,
+        }
     }
 
     /// Prepares for the statement at `pos`. Comments in front of it are the caller's.
@@ -71,6 +100,9 @@ impl<'a> Parser<'a> {
         self.cmds.clear();
         self.pos = pos;
         self.taken = self.tokens[pos].lead.1;
+        self.kept.clear();
+        self.claimed = self.taken;
+        self.condition = None;
         self.depth = 0;
         self.overrun = false;
         self.nearest = false;
@@ -165,6 +197,180 @@ impl<'a> Parser<'a> {
     fn line_comment_behind_previous(&self) -> bool {
         let t = &self.tokens[self.pos - 1].trail;
         (t.0..t.1).any(|c| self.comments[c as usize].line)
+    }
+
+    // ---- parts that are not formatted ----
+
+    fn directive(&self, c: u32) -> Option<Directive> {
+        let c = &self.comments[c as usize];
+        Directive::parse(&self.text[c.start as usize..c.end as usize])
+    }
+
+    /// Starts a unit at the current token if there is an `ignore` comment above it that
+    /// does not belong to a larger unit. `keep` ends it.
+    fn claim(&mut self) -> Option<Unit> {
+        let lead = self.cur().lead;
+        let from = lead.0.max(self.claimed);
+        if from >= lead.1 {
+            return None;
+        }
+        self.claimed = lead.1;
+        let ignore = |c: &u32| self.comments[*c as usize].own && self.directive(*c) == Some(Directive::Ignore);
+        let comment = (from..lead.1).find(ignore)?;
+        Some(Unit { comment, end: self.pos })
+    }
+
+    fn keep(&mut self, unit: Option<Unit>) {
+        if let Some(unit) = unit {
+            self.kept.push(Unit { end: self.pos, ..unit });
+        }
+    }
+
+    /// Runs `f`, which writes something that can be ignored on its own.
+    fn unit<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        let unit = self.claim();
+        let result = f(self)?;
+        self.keep(unit);
+        Ok(result)
+    }
+
+    /// Adds a semicolon to a statement that has none, unless its end is ignored.
+    pub fn add_semicolon(&mut self) -> bool {
+        let last = self.pos as u32 - 1;
+        if self.is_op(&self.tokens[last as usize], ";") {
+            return false;
+        }
+        for c in self.cmds.iter_mut().rev() {
+            match *c {
+                Cmd::Tok(k, case) if k == last => {
+                    *c = Cmd::Last(k, case);
+                    return true;
+                }
+                Cmd::Tok(..) => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Puts the source text of all ignored units and of `regions`, pairs of `ignore-start`
+    /// and `ignore-end` comments, in place of their commands. `from` is the first comment
+    /// inside of the statement. Returns whether that was possible for all of them.
+    #[inline(never)]
+    pub fn write_ignored(&mut self, from: u32, regions: &[(u32, u32)]) -> bool {
+        let mut raw: Vec<(u32, u32)> = Vec::new();
+        for c in &self.cmds {
+            if let Cmd::Raw(from, to) = *c {
+                raw.push((from, to));
+            }
+        }
+        for c in from..self.taken {
+            let inside = |raw: &[(u32, u32)], c: u32| {
+                let start = self.comments[c as usize].start;
+                raw.iter().position(|r| r.0 <= start && start < r.1)
+            };
+            let (unit, region_end) = match self.directive(c) {
+                Some(Directive::Ignore) => match (inside(&raw, c), self.kept.iter().find(|u| u.comment == c)) {
+                    (Some(_), _) => continue,
+                    (None, Some(unit)) => (Some(*unit), None),
+                    (None, None) => return false,
+                },
+                Some(Directive::Start) => match regions.iter().find(|r| r.0 == c) {
+                    // An `ignore-start` inside of another region.
+                    None => continue,
+                    Some(&(_, end)) => match (inside(&raw, c), inside(&raw, end)) {
+                        (None, None) => (None, Some(end)),
+                        (a, b) if a == b => continue,
+                        _ => return false,
+                    },
+                },
+                _ => continue,
+            };
+            let Some(start) = self.cmds.iter().position(|cmd| *cmd == Cmd::Own(c)) else { return false };
+            let (end, text_end) = match (unit, region_end) {
+                (Some(unit), _) => {
+                    let last = unit.end as u32 - 1;
+                    let end = self.cmds.iter().position(|cmd| matches!(*cmd, Cmd::Tok(k, _) if k == last));
+                    (end.map(|e| e + 1), self.tokens[last as usize].end as usize)
+                }
+                (_, Some(comment)) => {
+                    let end = self.cmds.iter().position(|cmd| *cmd == Cmd::Own(comment));
+                    let line = self.comments[comment as usize].start as usize;
+                    let line = self.text[..line].iter().rposition(|b| *b == b'\n').unwrap_or(0);
+                    (end, if line > 0 && self.text[line - 1] == b'\r' { line - 1 } else { line })
+                }
+                _ => (None, 0),
+            };
+            let Some(end) = end.filter(|e| *e > start) else { return false };
+            let text_start = self.line_below(c) as usize;
+            if text_start >= text_end {
+                continue;
+            }
+            self.erase(start + 1, end);
+            let Some(slot) = (start + 1..end).find(|i| self.cmds[*i] == Cmd::Nop) else { return false };
+            let text = (text_start as u32, text_end as u32);
+            self.cmds[slot] = Cmd::Raw(text.0, text.1);
+            raw.push(text);
+        }
+        true
+    }
+
+    /// Start of the line below comment `c`.
+    fn line_below(&self, c: u32) -> u32 {
+        let end = self.comments[c as usize].end;
+        end + self.text[end as usize..].iter().position(|b| *b == b'\n').map_or(0, |n| n as u32 + 1)
+    }
+
+    /// Removes the commands `from..to`, except for layout that begins before or ends
+    /// after them.
+    fn erase(&mut self, from: usize, to: usize) {
+        // Positions of what is open.
+        let (mut groups, mut wraps, mut indents) = (Vec::new(), Vec::new(), Vec::new());
+        for i in from..to {
+            let open = match self.cmds[i] {
+                Cmd::Group { .. } => {
+                    groups.push(i);
+                    continue;
+                }
+                Cmd::Wrap { .. } | Cmd::Follow => {
+                    wraps.push(i);
+                    continue;
+                }
+                Cmd::Indent => {
+                    indents.push(i);
+                    continue;
+                }
+                Cmd::GroupEnd => &mut groups,
+                Cmd::WrapEnd => &mut wraps,
+                Cmd::Dedent => &mut indents,
+                _ => {
+                    self.cmds[i] = Cmd::Nop;
+                    continue;
+                }
+            };
+            // The end of something from before stays.
+            if let Some(start) = open.pop() {
+                self.cmds[start] = Cmd::Nop;
+                self.cmds[i] = Cmd::Nop;
+            }
+        }
+        // The other two only have an effect behind the erased text, but a wrap would break
+        // the line inside of it.
+        let mut depth = 0;
+        for i in to..self.cmds.len() {
+            if wraps.is_empty() {
+                break;
+            }
+            match self.cmds[i] {
+                Cmd::Wrap { .. } | Cmd::Follow => depth += 1,
+                Cmd::WrapEnd if depth > 0 => depth -= 1,
+                Cmd::WrapEnd => {
+                    self.cmds[i] = Cmd::Nop;
+                    self.cmds[wraps.pop().unwrap()] = Cmd::Nop;
+                }
+                _ => {}
+            }
+        }
     }
 
     // ---- writing commands ----
@@ -391,6 +597,15 @@ impl<'a> Parser<'a> {
         };
         let own = (t.lead.0.max(self.taken), t.lead.1);
         let has_trail = t.trail.0 != t.trail.1;
+        if (own.0..own.1).any(|c| self.comments[c as usize].own && self.directive(c).is_some_and(|d| d.is_ignore())) {
+            // The comma starts something that is ignored, or follows it.
+            self.write_lead(own);
+            self.push(Cmd::Tok(self.pos as u32, Case::Preserve));
+            self.write_trail(t.trail);
+            self.sp();
+            self.pos += 1;
+            return;
+        }
         self.taken = self.taken.max(t.lead.1);
         if self.opts.comma_style == CommaStyle::Leading && matches!(sep, Sep::Line | Sep::Hard) {
             if has_trail {
@@ -417,10 +632,9 @@ impl<'a> Parser<'a> {
     /// `item (, item)*`; returns the number of items.
     fn list(&mut self, sep: Sep, item: impl Fn(&mut Self) -> R) -> R<usize> {
         let mut n = 1;
-        item(self)?;
+        self.unit(&item)?;
         while self.op(",") {
-            self.comma(sep);
-            item(self)?;
+            self.next_item(sep, &item)?;
             n += 1;
         }
         Ok(n)
@@ -459,8 +673,9 @@ impl<'a> Parser<'a> {
         let mut cells: Vec<(usize, usize, usize)> = Vec::new();
         self.write_lead(self.cur().lead);
         let (mut n, mut column, mut start) = (1, 0, self.cmds.len());
-        item(self)?;
+        self.unit(&item)?;
         while self.op(",") {
+            let unit = self.claim();
             let comments = self.tokens[self.pos - 1].trail.0..self.at(1).lead.1;
             let comment = self.comments[comments.start as usize..comments.end as usize].iter().any(|c| c.line || c.own);
             if comment || column + 1 == columns {
@@ -475,7 +690,8 @@ impl<'a> Parser<'a> {
                 column += 1;
                 start = pad + 1;
             }
-            item(self)?;
+            self.unit(&item)?;
+            self.keep(unit);
             n += 1;
         }
         let src = Source { text: self.text, tokens: self.tokens, comments: self.comments };
@@ -500,9 +716,7 @@ impl<'a> Parser<'a> {
         let n = self.list(Sep::Line, item)?;
         self.cmds.truncate(from);
         let last = &self.tokens[self.pos - 1];
-        let start = self.comments[comment as usize].end;
-        let line_break = self.text[start as usize..].iter().position(|b| *b == b'\n').unwrap_or(0) as u32;
-        self.push(Cmd::Raw(start + line_break + 1, last.end));
+        self.push(Cmd::Raw(self.line_below(comment), last.end));
         self.taken = last.lead.1;
         self.write_trail(last.trail);
         Ok(n)
@@ -517,6 +731,15 @@ impl<'a> Parser<'a> {
         item: impl Fn(&mut Self) -> R,
     ) -> R {
         self.brackets(open, close, false, |p| p.styled_list(sep, item).map(|_| false))
+    }
+
+    /// `, item`
+    fn next_item(&mut self, sep: Sep, item: impl Fn(&mut Self) -> R) -> R {
+        // The comment can be above the comma or above the item.
+        self.unit(|p| {
+            p.comma(sep);
+            p.unit(&item)
+        })
     }
 
     /// A list that is broken only if it does not fit, whatever is around it.
@@ -545,8 +768,12 @@ impl<'a> Parser<'a> {
             if !comment.own || !closing && comment.col <= col {
                 break;
             }
-            self.push(Cmd::Hard);
-            self.push(if comment.line { Cmd::Trail(c) } else { Cmd::Inline(c) });
+            if self.directive(c).is_some_and(|d| d.is_ignore()) {
+                self.push(Cmd::Own(c));
+            } else {
+                self.push(Cmd::Hard);
+                self.push(if comment.line { Cmd::Trail(c) } else { Cmd::Inline(c) });
+            }
             c += 1;
         }
         self.taken = self.taken.max(c);
@@ -612,6 +839,10 @@ impl<'a> Parser<'a> {
 
     /// `KW condition` of `WHERE` or `HAVING`, with every operand of a chain on its own line.
     fn condition_clause(&mut self, kw: Kw) -> R<bool> {
+        self.unit(|p| p.condition_clause_inner(kw))
+    }
+
+    fn condition_clause_inner(&mut self, kw: Kw) -> R<bool> {
         self.expect(kw)?;
         let indent = self.push(Cmd::Nop);
         let brk = self.push(Cmd::Space);
@@ -679,6 +910,8 @@ impl<'a> Parser<'a> {
         let indent = self.push(Cmd::Nop);
         while self.is(kw) {
             self.line();
+            // Only the next condition, even if it is part of a chain.
+            self.condition = self.claim();
             self.key();
             self.sp();
             let c = operand(self)?;
@@ -690,6 +923,13 @@ impl<'a> Parser<'a> {
     }
 
     fn not_expr(&mut self) -> R {
+        let unit = self.condition.take().or_else(|| self.claim());
+        self.not_expr_inner()?;
+        self.keep(unit);
+        Ok(())
+    }
+
+    fn not_expr_inner(&mut self) -> R {
         while self.is(NOT) {
             self.key();
             self.sp();
@@ -1133,6 +1373,7 @@ impl<'a> Parser<'a> {
         while self.is(WHEN) {
             n += 1;
             self.line();
+            let unit = self.claim();
             let when = self.open();
             self.key();
             self.sp_expr()?;
@@ -1141,14 +1382,17 @@ impl<'a> Parser<'a> {
             self.expect(THEN)?;
             self.sp_expr()?;
             self.push(Cmd::WrapEnd);
+            self.keep(unit);
         }
         if n == 0 {
             return Err("WHEN");
         }
         if self.is(ELSE) {
             self.line();
+            let unit = self.claim();
             self.key();
             self.sp_expr()?;
+            self.keep(unit);
         }
         self.block_end();
         self.push(Cmd::Dedent);
@@ -1665,6 +1909,8 @@ impl<'a> Parser<'a> {
     }
 
     fn query_inner(&mut self, top: bool) -> R<bool> {
+        // The query, or what is behind `WITH`.
+        let unit = self.claim();
         let mut simple = true;
         while self.is(WITH) {
             simple = false;
@@ -1672,10 +1918,12 @@ impl<'a> Parser<'a> {
             let blank = self.had_blank(0);
             self.push(if blank { Cmd::Blank } else { Cmd::Hard });
         }
+        let body = self.claim();
         simple &= self.query_primary(top)?;
         while self.any(&[UNION, INTERSECT, EXCEPT]) {
             simple = false;
             self.line();
+            let set = self.claim();
             self.key();
             self.opt_any(&[ALL, DISTINCT]);
             if self.opt(&[CORRESPONDING]) && self.opt(&[BY]) {
@@ -1683,21 +1931,26 @@ impl<'a> Parser<'a> {
                 self.names()?;
             }
             self.line();
-            self.query_primary(top)?;
+            self.unit(|p| p.query_primary(top))?;
+            self.keep(set);
         }
         if self.is(ORDER) {
             self.line();
-            self.order_by()?;
+            self.unit(Self::order_by)?;
         }
         if self.is(OFFSET) {
             self.line();
+            let unit = self.claim();
             self.key();
             self.sp();
             self.row_count()?;
             self.opt_any(&[ROW, ROWS]);
+            self.keep(unit);
         }
+        let mut limit = None;
         if self.is(LIMIT) {
             self.line();
+            limit = self.claim();
             self.key();
             if !self.opt(&[ALL]) {
                 self.sp();
@@ -1705,6 +1958,7 @@ impl<'a> Parser<'a> {
             }
         } else if self.is(FETCH) {
             self.line();
+            limit = self.claim();
             self.key();
             if !self.opt_any(&[FIRST, NEXT]) {
                 return Err("FIRST");
@@ -1720,6 +1974,9 @@ impl<'a> Parser<'a> {
                 self.sp_keys(&[WITH, TIES])?;
             }
         }
+        self.keep(limit);
+        self.keep(body);
+        self.keep(unit);
         Ok(simple)
     }
 
@@ -1802,7 +2059,7 @@ impl<'a> Parser<'a> {
         let mut simple = self.clause_items(min_broken, Sep::Line, Self::select_item)? == 1;
         if self.is(FROM) {
             self.line();
-            simple &= self.from_clause()?;
+            simple &= self.unit(Self::from_clause)?;
         }
         if self.is(WHERE) {
             self.line();
@@ -1811,7 +2068,7 @@ impl<'a> Parser<'a> {
         if self.is(GROUP) {
             simple = false;
             self.line();
-            self.group_by()?;
+            self.unit(Self::group_by)?;
         }
         if self.is(HAVING) {
             simple = false;
@@ -1921,7 +2178,7 @@ impl<'a> Parser<'a> {
             kw => {
                 !(self.cur().newlines > 0
                     && STATEMENT_START.contains(&kw)
-                    && next.newlines == 0
+                    && (next.newlines == 0 || next.kw == SELECT)
                     && matches!(next.kind, Kind::Word | Kind::Quoted))
             }
         }
@@ -1936,8 +2193,10 @@ impl<'a> Parser<'a> {
         let mut joins = self.relation()?;
         let several = self.op(",");
         while self.op(",") {
+            let unit = self.claim();
             self.comma(Sep::Line);
             joins |= self.relation()?;
+            self.keep(unit);
         }
         if self.opts.break_from || own || several {
             self.cmds[indent] = Cmd::Indent;
@@ -1958,11 +2217,12 @@ impl<'a> Parser<'a> {
     }
 
     fn relation_inner(&mut self) -> R<bool> {
-        self.sampled_relation()?;
+        self.unit(Self::sampled_relation)?;
         let mut joins = false;
         while self.join_ahead() {
             joins = true;
             self.line();
+            let unit = self.claim();
             while !self.is(JOIN) {
                 if !self.any(&[CROSS, INNER, LEFT, RIGHT, FULL, OUTER, NATURAL]) {
                     return Err("JOIN");
@@ -1985,6 +2245,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
+            self.keep(unit);
         }
         Ok(joins)
     }
@@ -2603,6 +2864,7 @@ impl<'a> Parser<'a> {
         }
         while self.is(WHEN) {
             self.push(Cmd::Hard);
+            let unit = self.claim();
             let when = self.open();
             self.key();
             self.opt(&[NOT]);
@@ -2645,6 +2907,7 @@ impl<'a> Parser<'a> {
                     self.expr_list_in_parens()?;
                 }
             }
+            self.keep(unit);
             self.block_end();
             self.push(Cmd::Dedent);
         }
@@ -2715,7 +2978,7 @@ impl<'a> Parser<'a> {
                 loop {
                     match self.kw() {
                         COMMENT => self.optional_comment()?,
-                        WITH => self.optional_properties()?,
+                        WITH if self.op_at(1, "(") => self.optional_properties()?,
                         GRACE => {
                             self.push(Cmd::Hard);
                             self.key();
@@ -3264,6 +3527,7 @@ impl<'a> Parser<'a> {
                 self.push(if blank { Cmd::Blank } else { Cmd::Hard });
             }
             n += 1;
+            let unit = self.claim();
             if self.is(DECLARE) {
                 self.key();
                 self.sp();
@@ -3277,6 +3541,7 @@ impl<'a> Parser<'a> {
                 block |= self.deeper(Self::control_statement)?;
             }
             self.expect_op(";")?;
+            self.keep(unit);
         }
         self.block_end();
         Ok((n, block))

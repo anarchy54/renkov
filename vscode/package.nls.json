@@ -12,5 +12,6 @@
   "breakCase": "Always put `CASE ... END` on several lines, even if it is short.",
   "breakLists": "Put every value of lists such as `IN (...)` and `ARRAY[...]` on its own line if the list is longer than the line width. If off, lines are filled with as many values as fit.",
   "addAs": "Write `AS` in front of every alias that has none.",
+  "addSemicolon": "Write a semicolon at the end of statements that have none. Files with Jinja templates (dbt) are left alone.",
   "showProblems": "Mark statements that were not formatted because they are not valid Trino SQL."
 }

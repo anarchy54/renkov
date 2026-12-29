@@ -30,7 +30,7 @@ function activate(context) {
     const result = renkov.format(
       text,
       {
-        "line-width": config.get("lineWidth", 100),
+        "line-width": config.get("lineWidth", 80),
         "indent-width": config.get("indentWidth", 4),
         "use-tabs": config.get("useTabs", false),
         "keyword-case": config.get("keywordCase", "upper"),
@@ -43,6 +43,7 @@ function activate(context) {
         "break-case": config.get("breakCase", true),
         "break-lists": config.get("breakLists", true),
         "add-as": config.get("addAs", true),
+        "add-semicolon": config.get("addSemicolon", true),
       },
       range && { start: document.offsetAt(range.start), end: document.offsetAt(range.end) },
     );
