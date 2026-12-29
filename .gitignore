@@ -8,3 +8,4 @@ vscode/LICENSE
 vscode/THIRD-PARTY-NOTICES.txt
 /tools/verify/target
 dbeaver/target
+__pycache__

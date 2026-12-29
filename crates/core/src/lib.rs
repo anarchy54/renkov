@@ -597,7 +597,7 @@ impl<'a> Formatter<'a> {
         } else {
             self.lead_comments(eof, taken..eof.lead.1, true, false);
             // Keep a final line break, but do not add one: the text may be a selection.
-            while self.out.last().is_some_and(|b| *b == b'\n' || *b == b'\r') {
+            while self.out.last().is_some_and(|b| matches!(*b, b'\n' | b'\r' | b' ')) {
                 self.out.pop();
             }
             if self.text.last() == Some(&b'\n') && !self.out.is_empty() {
@@ -691,7 +691,7 @@ impl<'a> Formatter<'a> {
             }
             self.out.extend_from_slice(&self.text[c.start as usize..c.end as usize]);
             own = c.own || c.line;
-            if !own && (t.kind != Kind::Eof || i + 1 < comments.len()) {
+            if !own {
                 self.out.push(b' ');
             }
         }

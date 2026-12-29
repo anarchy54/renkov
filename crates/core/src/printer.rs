@@ -150,7 +150,8 @@ pub struct Printer {
     /// For every `Pack`, the end of the item behind it.
     item_end: Vec<u32>,
     prev_break: Vec<u32>,
-    modes: Vec<bool>,
+    /// Whether the open groups are broken, and by how much their level was raised.
+    modes: Vec<(bool, u32)>,
     /// Whether they are broken, and whether together with others in `apart`.
     wraps: Vec<(bool, bool)>,
     /// The `case`s of `Follow`s that are all broken, because one of them is.
@@ -210,6 +211,16 @@ fn text_width(s: &[u8]) -> u32 {
 /// Is command `i` right behind operators that are all broken?
 fn behind_apart(cmds: &[Cmd], i: usize, last_apart: bool) -> bool {
     last_apart && i > 0 && cmds[i - 1] == Cmd::WrapEnd
+}
+
+/// Does the `Indent` at `i` belong to a bracket?
+fn is_bracket(cmds: &[Cmd], i: usize, src: &Source) -> bool {
+    let open = cmds[..i].iter().rev().find_map(|c| match *c {
+        Cmd::Trail(_) | Cmd::Inline(_) | Cmd::Space => None,
+        Cmd::Tok(k, _) | Cmd::Sub(k, ..) => Some(matches!(src.text[src.tokens[k as usize].start as usize], b'(' | b'[' | b'<')),
+        _ => Some(false),
+    });
+    cmds.get(i + 1) == Some(&Cmd::Soft) && open == Some(true)
 }
 
 fn is_closing(line: &[u8]) -> bool {
@@ -581,7 +592,7 @@ impl Printer {
                     b
                 }
                 Cmd::Group { end, force } => {
-                    self.modes.push(broken);
+                    self.modes.push((broken, 0));
                     if broken {
                         broken = force
                             || self.must_break(i, end as usize)
@@ -590,7 +601,7 @@ impl Printer {
                     false
                 }
                 Cmd::Item { end } => {
-                    self.modes.push(broken);
+                    self.modes.push((broken, 0));
                     let end = end as usize;
                     let comma = matches!(cmds.get(end + 1), Some(Cmd::Tok(..)));
                     let width = self.width[end] - self.width[i] + comma as u32;
@@ -599,7 +610,9 @@ impl Printer {
                 }
                 Cmd::GroupEnd => {
                     last_broken = broken;
-                    broken = self.modes.pop().unwrap_or(true);
+                    let raised;
+                    (broken, raised) = self.modes.pop().unwrap_or((true, 0));
+                    level -= raised;
                     false
                 }
                 Cmd::Follow { end, indent, after, case } => {
@@ -678,6 +691,13 @@ impl Printer {
                     false
                 }
                 Cmd::Indent => {
+                    // In `|| x IN (` the line is indented, but not what follows `x`.
+                    if broken && out.bol.is_none() && out.line.0 > level && is_bracket(cmds, i, src) {
+                        if let Some((_, raised)) = self.modes.last_mut() {
+                            *raised = out.line.0 - level;
+                            level = out.line.0;
+                        }
+                    }
                     level += 1;
                     false
                 }

@@ -1836,7 +1836,7 @@ impl<'a> Parser<'a> {
                 p.line();
                 p.key();
                 p.sp();
-                p.short_list(|p| {
+                p.list(Sep::Pack, |p| {
                     p.parens(false, |p| p.list(Sep::Line, Self::qualified_name).map(|_| false))
                 })?;
             }
@@ -2313,9 +2313,7 @@ impl<'a> Parser<'a> {
                 if self.op("<") && generic {
                     self.type_arguments()?;
                 } else if self.op("<") {
-                    self.raw();
-                    self.short_list(Self::data_type)?;
-                    self.expect_op(">")?;
+                    self.brackets("<", ">", false, |p| p.list(Sep::Line, Self::data_type).map(|_| false))?;
                 } else if self.op("(") {
                     self.type_parameters()?;
                 }
@@ -3449,11 +3447,8 @@ impl<'a> Parser<'a> {
         self.sp_keys(&[INTO])?;
         self.sp_qualified_name()?;
         self.branch()?;
-        if self.opt(&[AS]) {
-            self.sp_name()?;
-        } else if self.name_at(0) {
-            self.sp();
-            self.name_with_as()?;
+        if self.is(AS) || self.name_at(0) {
+            self.alias()?;
         }
         self.line();
         self.expect(USING)?;
@@ -3551,14 +3546,13 @@ impl<'a> Parser<'a> {
 
     fn principal(&mut self) -> R {
         if self.any(&[USER, ROLE]) && self.name_at(1) {
-            self.sp();
             self.key();
-        } else if self.is(CURRENT_USER) || self.is(CURRENT_ROLE) {
             self.sp();
+        } else if self.is(CURRENT_USER) || self.is(CURRENT_ROLE) {
             self.key();
             return Ok(());
         }
-        self.sp_name()
+        self.name()
     }
 
     fn optional_comment(&mut self) -> R {
@@ -3644,6 +3638,7 @@ impl<'a> Parser<'a> {
                 self.sp_keys(&[ROLE])?;
                 self.sp_name()?;
                 if self.opt(&[WITH, ADMIN]) {
+                    self.sp();
                     self.principal()?;
                 }
                 return self.in_catalog();
@@ -3652,6 +3647,7 @@ impl<'a> Parser<'a> {
         }
         if self.is(AUTHORIZATION) {
             self.sp_keys(&[AUTHORIZATION])?;
+            self.sp();
             self.principal()?;
         }
         self.optional_properties()
@@ -3872,6 +3868,7 @@ impl<'a> Parser<'a> {
             SET => {
                 self.key();
                 self.sp_keys(&[AUTHORIZATION])?;
+                self.sp();
                 self.principal()
             }
             _ => Err("action"),
@@ -4072,11 +4069,8 @@ impl<'a> Parser<'a> {
         }
         self.line();
         self.expect(if revoke { FROM } else { TO })?;
-        self.principal()?;
-        while self.op(",") {
-            self.raw();
-            self.principal()?;
-        }
+        self.sp();
+        self.list(Sep::Pack, Self::principal)?;
         if self.is(WITH) {
             self.line();
             self.key();
@@ -4089,6 +4083,7 @@ impl<'a> Parser<'a> {
             self.line();
             self.key();
             self.sp_keys(&[BY])?;
+            self.sp();
             self.principal()?;
         }
         self.in_catalog()?;
