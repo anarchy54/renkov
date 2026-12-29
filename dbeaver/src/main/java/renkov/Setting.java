@@ -2,6 +2,7 @@ package renkov;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /** An option as shown in DBeaver's settings, see {@code Options} in the Rust core. */
 final class Setting {
@@ -39,23 +40,58 @@ final class Setting {
 
     private static final List<String> CASES = List.of("upper", "lower", "preserve");
 
-    static final List<Setting> ALL = List.of(
-        number("line-width", 80, 20, 1000, "Line width", "줄 너비"),
-        number("indent-width", 4, 1, 16, "Indent width", "들여쓰기 칸 수"),
-        choice("keyword-case", CASES, "upper", "Keyword case", "키워드 대소문자"),
-        choice("type-case", CASES, "upper", "Type case", "타입 대소문자"),
-        choice("function-case", CASES, "lower", "Function case", "함수 대소문자"),
-        choice("comma-style", List.of("trailing", "leading"), "trailing", "Commas", "쉼표 위치"),
-        flag("break-select", true, "Always break after SELECT", "SELECT 뒤에서 항상 줄바꿈"),
-        flag("break-from", true, "Always break after FROM", "FROM 뒤에서 항상 줄바꿈"),
-        flag("break-where", true, "Always break after WHERE, HAVING", "WHERE, HAVING 뒤에서 항상 줄바꿈"),
-        flag("break-case", true, "Always break CASE ... END", "CASE ... END 항상 여러 줄로"),
-        flag("break-lists", true, "One item per line in long lists", "긴 목록은 한 줄에 하나씩"),
-        flag("add-as", true, "Add missing AS to aliases", "별칭 앞에 빠진 AS 넣기"),
-        flag("use-tabs", false, "Indent with tabs", "탭으로 들여쓰기"),
-        // Off, because DBeaver usually passes one query without the semicolon behind it, and
-        // there is no way to tell. Another one would be added every time.
-        flag("add-semicolon", false, "Add missing ; (for whole scripts only)", "빠진 ; 넣기 (스크립트 전체를 포맷할 때만)"));
+    /** Settings that belong together, shown on a tab. */
+    static final class Section {
+        final String english;
+        final String korean;
+        final List<Setting> settings;
+
+        private Section(String english, String korean, Setting... settings) {
+            this.english = english;
+            this.korean = korean;
+            this.settings = List.of(settings);
+        }
+    }
+
+    static final List<Section> SECTIONS = List.of(
+        new Section("General", "기본",
+            number("line-width", 80, 20, 1000, "Line width", "줄 너비"),
+            number("indent-width", 4, 1, 16, "Indent width", "들여쓰기 칸 수"),
+            flag("use-tabs", false, "Indent with tabs", "탭으로 들여쓰기"),
+            choice("comma-style", List.of("trailing", "leading"), "trailing", "Commas", "쉼표 위치"),
+            choice("keyword-case", CASES, "upper", "Keyword case", "키워드 대소문자"),
+            choice("type-case", CASES, "upper", "Type case", "타입 대소문자"),
+            choice("function-case", CASES, "lower", "Function case", "함수 대소문자"),
+            flag("full-type-names", true, "Full type names (INT to INTEGER)", "타입을 정식 이름으로 (INT를 INTEGER로)"),
+            flag("add-as", true, "Add missing AS to aliases", "별칭 앞에 빠진 AS 넣기"),
+            // Off, because DBeaver usually passes one query without the semicolon behind it, and
+            // there is no way to tell. Another one would be added every time.
+            flag("add-semicolon", false, "Add missing ; (for whole scripts only)", "빠진 ; 넣기 (스크립트 전체를 포맷할 때만)")),
+        new Section("Queries", "쿼리",
+            flag("break-with", true, "Always break after WITH", "WITH 뒤에서 항상 줄바꿈"),
+            flag("break-select", true, "Always break after SELECT", "SELECT 뒤에서 항상 줄바꿈"),
+            flag("break-from", true, "Always break after FROM", "FROM 뒤에서 항상 줄바꿈"),
+            flag("break-on", false, "Always break before ON", "ON 앞에서 항상 줄바꿈"),
+            flag("break-where", true, "Always break after WHERE, HAVING", "WHERE, HAVING 뒤에서 항상 줄바꿈"),
+            flag("break-conditions", true, "One condition per line (AND, OR)", "AND, OR 조건은 항상 한 줄에 하나씩"),
+            flag("break-group-by", false, "Always break after GROUP BY, ORDER BY", "GROUP BY, ORDER BY 뒤에서 항상 줄바꿈"),
+            flag("break-subqueries", true, "Break simple subqueries", "단순한 서브쿼리도 여러 줄로"),
+            flag("break-values", true, "One row of VALUES per line", "VALUES의 행은 한 줄에 하나씩")),
+        new Section("Expressions", "식",
+            flag("break-case", true, "Always break CASE ... END", "CASE ... END 항상 여러 줄로"),
+            flag("break-lists", true, "One item per line in long lists", "긴 목록은 한 줄에 하나씩"),
+            flag("break-arguments", false, "One argument per line in long calls", "긴 호출은 바로 인자를 한 줄에 하나씩"),
+            flag("break-alias", true, "Move long aliases to the next line", "긴 별칭은 다음 줄로 내리기")),
+        new Section("DDL, DML, functions", "DDL, DML, 함수",
+            flag("break-set", true, "Always break after SET, WINDOW, DEFINE ...", "SET, WINDOW, DEFINE 등의 뒤에서 항상 줄바꿈"),
+            flag("break-columns", true, "One column of CREATE TABLE per line", "CREATE TABLE의 컬럼은 한 줄에 하나씩"),
+            flag("break-properties", true, "One property of WITH (...) per line", "WITH (...) 속성은 한 줄에 하나씩"),
+            flag("break-table-functions", true, "Always break PIVOT, JSON_TABLE ...", "PIVOT, JSON_TABLE 등은 항상 여러 줄로"),
+            flag("break-functions", true, "Always break functions", "함수 정의는 항상 여러 줄로"),
+            flag("indent-functions", true, "Indent what follows FUNCTION", "FUNCTION 아래를 들여쓰기")));
+
+    static final List<Setting> ALL =
+        SECTIONS.stream().flatMap(s -> s.settings.stream()).collect(Collectors.toUnmodifiableList());
 
     boolean accepts(String value) {
         if (kind != Kind.NUMBER) {

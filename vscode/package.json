@@ -53,109 +53,241 @@
         "editor.formatOnSave": true
       }
     },
-    "configuration": {
-      "title": "renkov",
-      "properties": {
-        "renkov.lineWidth": {
-          "type": "integer",
-          "default": 80,
-          "minimum": 20,
-          "maximum": 1000,
-          "markdownDescription": "%lineWidth%"
-        },
-        "renkov.indentWidth": {
-          "type": "integer",
-          "default": 4,
-          "minimum": 1,
-          "maximum": 16,
-          "markdownDescription": "%indentWidth%"
-        },
-        "renkov.useTabs": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "%useTabs%"
-        },
-        "renkov.keywordCase": {
-          "type": "string",
-          "enum": [
-            "upper",
-            "lower",
-            "preserve"
-          ],
-          "default": "upper",
-          "markdownDescription": "%keywordCase%"
-        },
-        "renkov.typeCase": {
-          "type": "string",
-          "enum": [
-            "upper",
-            "lower",
-            "preserve"
-          ],
-          "default": "upper",
-          "markdownDescription": "%typeCase%"
-        },
-        "renkov.functionCase": {
-          "type": "string",
-          "enum": [
-            "upper",
-            "lower",
-            "preserve"
-          ],
-          "default": "lower",
-          "markdownDescription": "%functionCase%"
-        },
-        "renkov.commaStyle": {
-          "type": "string",
-          "enum": [
-            "trailing",
-            "leading"
-          ],
-          "default": "trailing",
-          "markdownDescription": "%commaStyle%"
-        },
-        "renkov.breakSelect": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "%breakSelect%"
-        },
-        "renkov.breakFrom": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "%breakFrom%"
-        },
-        "renkov.breakWhere": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "%breakWhere%"
-        },
-        "renkov.breakCase": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "%breakCase%"
-        },
-        "renkov.breakLists": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "%breakLists%"
-        },
-        "renkov.addAs": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "%addAs%"
-        },
-        "renkov.addSemicolon": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "%addSemicolon%"
-        },
-        "renkov.showProblems": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "%showProblems%"
+    "configuration": [
+      {
+        "title": "%group.layout%",
+        "properties": {
+          "renkov.lineWidth": {
+            "type": "integer",
+            "default": 80,
+            "minimum": 20,
+            "maximum": 1000,
+            "markdownDescription": "%lineWidth%",
+            "order": 1
+          },
+          "renkov.indentWidth": {
+            "type": "integer",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 16,
+            "markdownDescription": "%indentWidth%",
+            "order": 2
+          },
+          "renkov.useTabs": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "%useTabs%",
+            "order": 3
+          },
+          "renkov.commaStyle": {
+            "type": "string",
+            "enum": [
+              "trailing",
+              "leading"
+            ],
+            "default": "trailing",
+            "markdownDescription": "%commaStyle%",
+            "order": 4
+          }
+        }
+      },
+      {
+        "title": "%group.text%",
+        "properties": {
+          "renkov.keywordCase": {
+            "type": "string",
+            "enum": [
+              "upper",
+              "lower",
+              "preserve"
+            ],
+            "default": "upper",
+            "markdownDescription": "%keywordCase%",
+            "order": 5
+          },
+          "renkov.typeCase": {
+            "type": "string",
+            "enum": [
+              "upper",
+              "lower",
+              "preserve"
+            ],
+            "default": "upper",
+            "markdownDescription": "%typeCase%",
+            "order": 6
+          },
+          "renkov.functionCase": {
+            "type": "string",
+            "enum": [
+              "upper",
+              "lower",
+              "preserve"
+            ],
+            "default": "lower",
+            "markdownDescription": "%functionCase%",
+            "order": 7
+          },
+          "renkov.fullTypeNames": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%fullTypeNames%",
+            "order": 8
+          },
+          "renkov.addAs": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%addAs%",
+            "order": 9
+          },
+          "renkov.addSemicolon": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%addSemicolon%",
+            "order": 10
+          }
+        }
+      },
+      {
+        "title": "%group.query%",
+        "properties": {
+          "renkov.breakWith": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakWith%",
+            "order": 11
+          },
+          "renkov.breakSelect": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakSelect%",
+            "order": 12
+          },
+          "renkov.breakFrom": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakFrom%",
+            "order": 13
+          },
+          "renkov.breakOn": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "%breakOn%",
+            "order": 14
+          },
+          "renkov.breakWhere": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakWhere%",
+            "order": 15
+          },
+          "renkov.breakConditions": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakConditions%",
+            "order": 16
+          },
+          "renkov.breakGroupBy": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "%breakGroupBy%",
+            "order": 17
+          },
+          "renkov.breakSubqueries": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakSubqueries%",
+            "order": 18
+          },
+          "renkov.breakValues": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakValues%",
+            "order": 19
+          }
+        }
+      },
+      {
+        "title": "%group.expression%",
+        "properties": {
+          "renkov.breakCase": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakCase%",
+            "order": 20
+          },
+          "renkov.breakLists": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakLists%",
+            "order": 21
+          },
+          "renkov.breakArguments": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "%breakArguments%",
+            "order": 22
+          },
+          "renkov.breakAlias": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakAlias%",
+            "order": 23
+          }
+        }
+      },
+      {
+        "title": "%group.statement%",
+        "properties": {
+          "renkov.breakSet": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakSet%",
+            "order": 24
+          },
+          "renkov.breakColumns": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakColumns%",
+            "order": 25
+          },
+          "renkov.breakProperties": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakProperties%",
+            "order": 26
+          },
+          "renkov.breakTableFunctions": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakTableFunctions%",
+            "order": 27
+          },
+          "renkov.breakFunctions": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakFunctions%",
+            "order": 28
+          },
+          "renkov.indentFunctions": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%indentFunctions%",
+            "order": 29
+          }
+        }
+      },
+      {
+        "title": "%group.editor%",
+        "properties": {
+          "renkov.showProblems": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%showProblems%",
+            "order": 30
+          }
         }
       }
-    }
+    ]
   },
   "scripts": {
     "wasm": "node build-wasm.js",

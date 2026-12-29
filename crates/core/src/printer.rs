@@ -12,8 +12,10 @@ pub enum Cmd {
     Nop,
     /// Token text.
     Tok(u32, Case),
+    /// Other text in place of a token.
+    Sub(u32, Case, Sub),
     /// The last token of a statement, with a semicolon that is not in the source.
-    Last(u32, Case),
+    Last(u32, Case, Sub),
     /// The keyword `AS`, which is not in the source.
     As,
     /// A block comment inside a line.
@@ -50,6 +52,35 @@ pub enum Cmd {
     Dedent,
 }
 
+/// What is written in place of a token: the usual name of a type.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sub {
+    /// The token itself.
+    No,
+    /// `INT`
+    Integer,
+    /// `PRECISION` in `DOUBLE PRECISION`
+    Empty,
+    /// `<` in `ARRAY<..>`
+    Open,
+    /// `>` in `ARRAY<..>`
+    Close,
+}
+
+impl Sub {
+    /// The text for `token`, in the case of its first letter.
+    pub fn text(self, token: &[u8]) -> &[u8] {
+        match self {
+            Sub::No => token,
+            Sub::Integer if token[0] == b'i' => b"integer",
+            Sub::Integer => b"INTEGER",
+            Sub::Empty => b"",
+            Sub::Open => b"(",
+            Sub::Close => b")",
+        }
+    }
+}
+
 /// Width of `cmds` on one line, or `None` if they need several.
 pub fn flat_width(cmds: &[Cmd], src: &Source) -> Option<u32> {
     let mut w = 0;
@@ -59,10 +90,8 @@ pub fn flat_width(cmds: &[Cmd], src: &Source) -> Option<u32> {
                 let t = &src.tokens[k as usize];
                 text_width(&src.text[t.start as usize..t.end as usize])
             }
-            Cmd::Last(k, _) => {
-                let t = &src.tokens[k as usize];
-                text_width(&src.text[t.start as usize..t.end as usize]) + 1
-            }
+            Cmd::Sub(k, _, sub) => src.sub(k, sub).len() as u32,
+            Cmd::Last(k, _, sub) => text_width(src.sub(k, sub)) + 1,
             Cmd::Inline(k) => {
                 let c = &src.comments[k as usize];
                 text_width(&src.text[c.start as usize..c.end as usize])
@@ -96,6 +125,15 @@ pub struct Source<'a> {
     pub text: &'a [u8],
     pub tokens: &'a [Token],
     pub comments: &'a [Comment],
+}
+
+impl<'a> Source<'a> {
+    /// The text that is written for token `k`.
+    #[inline(never)]
+    fn sub(&self, k: u32, sub: Sub) -> &'a [u8] {
+        let t = &self.tokens[k as usize];
+        sub.text(&self.text[t.start as usize..t.end as usize])
+    }
 }
 
 /// Display width. Korean, Chinese and Japanese characters take two columns.
@@ -211,10 +249,8 @@ impl Printer {
                     let c = &src.comments[k as usize];
                     w += text_width(&src.text[c.start as usize..c.end as usize]);
                 }
-                Cmd::Last(k, _) => {
-                    let t = &src.tokens[k as usize];
-                    w += text_width(&src.text[t.start as usize..t.end as usize]) + 1;
-                }
+                Cmd::Sub(k, _, sub) => w += src.sub(k, sub).len() as u32,
+                Cmd::Last(k, _, sub) => w += text_width(src.sub(k, sub)) + 1,
                 Cmd::Raw(from, to) => {
                     let text = &src.text[from as usize..to as usize];
                     w += text_width(text);
@@ -321,9 +357,12 @@ impl Printer {
                     out.text(&src.text[t.start as usize..t.end as usize], case);
                     false
                 }
-                Cmd::Last(k, case) => {
-                    let t = &src.tokens[k as usize];
-                    out.text(&src.text[t.start as usize..t.end as usize], case);
+                Cmd::Sub(k, case, sub) => {
+                    out.text(src.sub(k, sub), case);
+                    false
+                }
+                Cmd::Last(k, case, sub) => {
+                    out.text(src.sub(k, sub), case);
                     out.text(b";", Case::Preserve);
                     false
                 }

@@ -67,8 +67,8 @@ public class Verify
                 Node before = parse(a[i]);
                 Node after = parse(b[i]);
                 same = before.equals(after)
-                        || (args[0].equals("compare-ci") || KEEPS_KEYWORD_TEXT.contains(before.getClass().getSimpleName()))
-                        && tree(before).equals(tree(after));
+                        || (!args[0].equals("compare") || KEEPS_KEYWORD_TEXT.contains(before.getClass().getSimpleName()))
+                        && tree(before, args[0]).equals(tree(after, args[0]));
             }
             catch (RuntimeException e) {
                 System.out.println(e);
@@ -83,8 +83,10 @@ public class Verify
         System.exit(bad == 0 ? 0 : 1);
     }
 
-    private static String tree(Node node)
+    /** In mode {@code compare-types}, {@code INT} is the same as {@code INTEGER}. */
+    private static String tree(Node node, String mode)
     {
-        return node.toString().toLowerCase(Locale.ROOT);
+        String tree = node.toString().toLowerCase(Locale.ROOT);
+        return mode.equals("compare-types") ? tree.replaceAll("\\bint\\b", "integer") : tree;
     }
 }

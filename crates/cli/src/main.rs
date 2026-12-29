@@ -21,17 +21,47 @@ Statements that cannot be parsed are left as they are and reported on stderr.
       --type-case CASE           upper (default), lower or preserve
       --function-case CASE       upper, lower (default) or preserve
       --comma-style STYLE        trailing (default) or leading
-      --break-select true|false  always put the columns below SELECT, default true
-      --break-from true|false    always put the tables below FROM, default true
-      --break-where true|false   always put the condition below WHERE and HAVING,
-                                 default true
-      --break-case true|false    always put CASE .. END on several lines, default true
-      --break-lists true|false   one value per line in lists like IN (1, 2) that do not
-                                 fit on one line, instead of filling lines, default true
-      --add-as true|false        write AS in front of every alias, default true
-      --add-semicolon true|false write a missing semicolon at the end of a statement,
-                                 default true for files and false for stdin, which
-                                 can be a part of a script
+
+These take true or false:
+
+      --break-with              put CTEs and functions below WITH, default true
+      --break-select            always put the columns below SELECT, default true
+      --break-from              always put the tables below FROM, default true
+      --break-on                always put ON below JOIN, default false
+      --break-where             always put the condition below WHERE and HAVING,
+                                default true
+      --break-conditions        one condition of WHERE, HAVING and ON per line, even
+                                if all fit on one, default true
+      --break-group-by          always put the items below GROUP BY and ORDER BY,
+                                default false
+      --break-subqueries        break simple subqueries that fit on one line,
+                                default true
+      --break-values            one row of VALUES per line, default true
+      --break-case              always put CASE .. END on several lines, default
+                                true
+      --break-lists             one value per line in lists like IN (1, 2) that do
+                                not fit on one line, instead of filling lines,
+                                default true
+      --break-arguments         one argument per line in calls that do not fit,
+                                without trying a line of all, default false
+      --break-alias             move an alias that does not fit to the next line,
+                                default true
+      --break-set               always put the items below SET, WITH SESSION,
+                                WINDOW, MEASURES, SUBSET and DEFINE, default true
+      --break-columns           one column of CREATE TABLE per line, default true
+      --break-properties        one property of WITH (a = 1) per line, default true
+      --break-table-functions   always break MATCH_RECOGNIZE, PIVOT, JSON_TABLE and
+                                NEAREST, default true
+      --break-functions         put RETURNS, RETURN and so on of functions on lines
+                                of their own, default true
+      --indent-functions        indent what follows FUNCTION, default true
+      --full-type-names         write INTEGER, DOUBLE and ARRAY(..) for INT, DOUBLE
+                                PRECISION and ARRAY<..>, default true
+      --add-as                  write AS in front of every alias, default true
+      --add-semicolon           write a missing semicolon at the end of a statement,
+                                default true for files and false for stdin, which
+                                can be a part of a script
+
   -V, --version
   -h, --help
 ";

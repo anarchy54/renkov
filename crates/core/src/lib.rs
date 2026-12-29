@@ -3,8 +3,9 @@
 //! Every statement is formatted on its own. A statement that cannot be parsed is
 //! left exactly as it was and reported, and so is a statement whose formatted text
 //! would not consist of the same tokens and comments. Formatting can therefore
-//! change white space and the case of keywords and add a missing `AS` in front of an
-//! alias or semicolon behind a statement, but never change the meaning.
+//! change white space and the case of keywords, add a missing `AS` in front of an
+//! alias or semicolon behind a statement and write `INT` as `INTEGER`, but never change
+//! the meaning.
 //!
 //! Comments can turn formatting off: `-- renkov: ignore` for the statement, clause,
 //! column, condition and so on below it, `-- renkov: ignore-start` and
@@ -20,7 +21,7 @@ mod printer;
 
 use keywords::*;
 use lexer::{Comment, Kind, Lexed, Token};
-use printer::{Printer, Source};
+use printer::{Cmd, Printer, Source, Sub};
 use std::ops::Range;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -54,6 +55,40 @@ pub struct Options {
     /// One value per line in lists like `IN (1, 2)` if they do not fit on one line;
     /// otherwise as many as fit.
     pub break_lists: bool,
+    /// Put CTEs and functions below `WITH`.
+    pub break_with: bool,
+    /// Lay out subqueries like other queries. If off, simple ones stay on one line if they
+    /// fit, whatever the options above say.
+    pub break_subqueries: bool,
+    /// One row per line in `VALUES (1, 2), (3, 4)`.
+    pub break_values: bool,
+    /// Always put the items of `GROUP BY` and `ORDER BY` below, one per line.
+    pub break_group_by: bool,
+    /// Every condition of `WHERE`, `HAVING` and `ON` on its own line.
+    pub break_conditions: bool,
+    /// Always put `ON` below `JOIN`.
+    pub break_on: bool,
+    /// One argument per line in calls that do not fit, without trying a line of all, and
+    /// the same for the clauses of `OVER (..)`.
+    pub break_arguments: bool,
+    /// Move an alias that does not fit to the next line, instead of breaking what is before.
+    pub break_alias: bool,
+    /// Always put items like `name = value` or `name AS definition` below their keyword:
+    /// `SET`, `WITH SESSION`, `WINDOW`, `MEASURES`, `SUBSET` and `DEFINE`.
+    pub break_set: bool,
+    /// One column per line in `CREATE TABLE`.
+    pub break_columns: bool,
+    /// One property per line in `WITH (a = 1)`.
+    pub break_properties: bool,
+    /// Always break `MATCH_RECOGNIZE`, `PIVOT`, `JSON_TABLE` and `NEAREST`.
+    pub break_table_functions: bool,
+    /// Put `RETURNS`, `RETURN` and so on of functions on lines of their own.
+    pub break_functions: bool,
+    /// Indent what follows `FUNCTION name(..)`.
+    pub indent_functions: bool,
+    /// Write the usual names of types: `INTEGER`, `DOUBLE` and `ARRAY(..)` for `INT`,
+    /// `DOUBLE PRECISION` and `ARRAY<..>`.
+    pub full_type_names: bool,
     /// Write `AS` in front of every alias.
     pub add_as: bool,
     /// Write a semicolon behind statements without one. Texts with Jinja templates, as
@@ -76,6 +111,21 @@ impl Default for Options {
             break_where: true,
             break_case: true,
             break_lists: true,
+            break_with: true,
+            break_subqueries: true,
+            break_values: true,
+            break_group_by: false,
+            break_conditions: true,
+            break_on: false,
+            break_arguments: false,
+            break_alias: true,
+            break_set: true,
+            break_columns: true,
+            break_properties: true,
+            break_table_functions: true,
+            break_functions: true,
+            indent_functions: true,
+            full_type_names: true,
             add_as: true,
             add_semicolon: true,
         }
@@ -116,6 +166,21 @@ impl Options {
             "break-where" => self.break_where = flag()?,
             "break-case" => self.break_case = flag()?,
             "break-lists" => self.break_lists = flag()?,
+            "break-with" => self.break_with = flag()?,
+            "break-subqueries" => self.break_subqueries = flag()?,
+            "break-values" => self.break_values = flag()?,
+            "break-group-by" => self.break_group_by = flag()?,
+            "break-conditions" => self.break_conditions = flag()?,
+            "break-on" => self.break_on = flag()?,
+            "break-arguments" => self.break_arguments = flag()?,
+            "break-alias" => self.break_alias = flag()?,
+            "break-set" => self.break_set = flag()?,
+            "break-columns" => self.break_columns = flag()?,
+            "break-properties" => self.break_properties = flag()?,
+            "break-table-functions" => self.break_table_functions = flag()?,
+            "break-functions" => self.break_functions = flag()?,
+            "indent-functions" => self.indent_functions = flag()?,
+            "full-type-names" => self.full_type_names = flag()?,
             "add-as" => self.add_as = flag()?,
             "add-semicolon" => self.add_semicolon = flag()?,
             _ => return Err(format!("unknown option '{name}'")),
@@ -392,20 +457,17 @@ impl<'a> Formatter<'a> {
                 continue;
             }
 
-            let semicolon = add_semicolon
-                && !ignored
-                && parsed.is_ok()
-                && self.is_alone(pos, next, was_complete)
-                && parser.add_semicolon();
+            if add_semicolon && !ignored && parsed.is_ok() && self.is_alone(pos, next, was_complete) {
+                parser.add_semicolon();
+            }
 
             let mut body = Vec::new();
             let mut problem = None;
             match parsed {
                 _ if ignored => {}
                 Ok(()) => {
-                    let added = parser.cmds.iter().filter(|c| **c == printer::Cmd::As).count();
                     printer.print(&parser.cmds, &src, self.opts, self.newline, &mut body);
-                    if !self.same_tokens(&body, pos, next, taken, added, semicolon) {
+                    if !self.same_tokens(&body, pos, next, taken, &parser.cmds) {
                         body.clear();
                         ignored = partly;
                         problem = (!partly).then(|| (pos, "cannot be formatted safely".to_owned()));
@@ -564,17 +626,38 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    /// Checks that `body` consists of the tokens `from..to` and their comments, plus
-    /// `added` times the keyword `AS` and a `semicolon`.
+    /// Checks that `body` consists of the tokens `from..to` and their comments, except for
+    /// what `cmds` add (`AS` and a semicolon) or write in another way (types).
     #[inline(never)]
-    fn same_tokens(&self, body: &[u8], from: usize, to: usize, comments_to: u32, added: usize, semicolon: bool) -> bool {
+    fn same_tokens(&self, body: &[u8], from: usize, to: usize, comments_to: u32, cmds: &[Cmd]) -> bool {
+        let (mut added, mut removed) = (0, 0);
+        let mut semicolon = false;
+        let mut subs: Vec<(usize, Sub)> = Vec::new();
+        for c in cmds {
+            match *c {
+                Cmd::As => added += 1,
+                Cmd::Sub(k, _, sub) | Cmd::Last(k, _, sub) => {
+                    semicolon |= matches!(c, Cmd::Last(..));
+                    removed += (sub == Sub::Empty) as usize;
+                    if sub != Sub::No {
+                        subs.push((k as usize - from, sub));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut subs = subs.into_iter().peekable();
         let old = &self.lexed.tokens[from..to];
         let new = lexer::lex(body);
-        if new.tokens.len() != old.len() + added + semicolon as usize + 1 {
+        if new.tokens.len() + removed != old.len() + added + semicolon as usize + 1 {
             return false;
         }
         let mut new_tokens = new.tokens.iter();
-        let same = old.iter().all(|a| {
+        let same = old.iter().enumerate().all(|(i, a)| {
+            let sub = subs.next_if(|s| s.0 == i).map_or(Sub::No, |s| s.1);
+            if sub == Sub::Empty {
+                return a.kw == PRECISION;
+            }
             let Some(mut b) = new_tokens.next() else { return false };
             if b.kw == AS && a.kw != AS {
                 match new_tokens.next() {
@@ -582,11 +665,11 @@ impl<'a> Formatter<'a> {
                     None => return false,
                 }
             }
-            let x = &self.text[a.start as usize..a.end as usize];
+            let x = sub.text(&self.text[a.start as usize..a.end as usize]);
             let y = &body[b.start as usize..b.end as usize];
             a.kind == b.kind && if a.kind == Kind::Word { x.eq_ignore_ascii_case(y) } else { x == y }
         });
-        if !same || semicolon && !new_tokens.next().is_some_and(|t| &body[t.start as usize..t.end as usize] == b";") {
+        if !same || subs.next().is_some() || semicolon && !new_tokens.next().is_some_and(|t| &body[t.start as usize..t.end as usize] == b";") {
             return false;
         }
         let all = &self.lexed.comments;

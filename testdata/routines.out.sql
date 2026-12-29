@@ -33,7 +33,7 @@ CREATE FUNCTION labels()
     NOT DETERMINISTIC
     COMMENT 'x'
     BEGIN
-        DECLARE a, b INT DEFAULT 0;
+        DECLARE a, b INTEGER DEFAULT 0;
         top: WHILE a < 10 DO
             SET a = a + 1;
             IF a < 3 THEN

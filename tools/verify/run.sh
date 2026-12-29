@@ -18,13 +18,23 @@ java -cp "$cp" Verify filter "$tmp/candidates" "$tmp/0"
 # The same statements with comments in random places.
 for seed in 1 2 3; do python3 mutate.py "$tmp/0" $seed > "$tmp/$seed"; done
 
+# All options that are on by default turned off, and the other way round.
+off="add-as=false indent-functions=false"
+for name in select from where case lists with subqueries values conditions alias set columns properties \
+  table-functions functions; do
+  off="$off break-$name=false"
+done
+other="break-group-by=true break-on=true break-arguments=true break-subqueries=false"
+
 status=0
 for input in 0 1 2 3; do
-  for options in "" "line-width=40 comma-style=leading" "keyword-case=lower indent-width=2" \
-    "break-select=false break-from=false break-where=false break-case=false break-lists=false add-as=false"; do
+  for options in "" "line-width=40 comma-style=leading" "keyword-case=lower indent-width=2" "$off" "$other"; do
     # shellcheck disable=SC2086
-    $batch "$tmp/$input" "$tmp/out" type-case=preserve function-case=preserve add-semicolon=false $options
+    $batch "$tmp/$input" "$tmp/out" type-case=preserve function-case=preserve full-type-names=false \
+      add-semicolon=false $options
     java -cp "$cp" Verify compare "$tmp/$input" "$tmp/out" || status=1
   done
+  $batch "$tmp/$input" "$tmp/out" add-semicolon=false
+  java -cp "$cp" Verify compare-types "$tmp/$input" "$tmp/out" || status=1
 done
 exit $status

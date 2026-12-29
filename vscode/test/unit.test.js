@@ -21,6 +21,44 @@ test("formats and passes options on", () => {
   );
 });
 
+test("settings have the same defaults everywhere", () => {
+  const read = (path) => readFileSync(join(__dirname, "../..", path), "utf8");
+  const extension = read("vscode/src/extension.js");
+  const dbeaver = read("dbeaver/src/main/java/renkov/Setting.java");
+  const readme = read("README.md");
+  const texts = ["package.nls.json", "package.nls.ko.json"].map((f) => JSON.parse(read(`vscode/${f}`)));
+  const sql = `with a as (select (select 1) x, count(*), case when a then 1 end, a_long_name(${"abcdefghi, ".repeat(5)}12),
+    f(a) as ${"long".repeat(18)} from t join u on a = b where a = 1 and b in (${"1, ".repeat(40)}1) group by 1 having a and b)
+    select 1; values (1), (2); create table t (a int) with (a = 1); update t set a = 1 where a;
+    select a from t pivot (sum(a) for b in (1)); create function f() returns int return 1`;
+  const options = {};
+  let n = 0;
+  for (const { title, properties } of JSON.parse(read("vscode/package.json")).contributes.configuration) {
+    for (const [key, { default: value }] of Object.entries(properties)) {
+      const name = key.replace("renkov.", "");
+      texts.forEach((t) => assert.ok(t[name] && t[title.slice(1, -1)], key));
+      assert.ok(readme.includes(`\`${name}\``), key);
+      if (name === "showProblems") continue;
+      const option = name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+      assert.ok(extension.includes(`"${option}": config.get("${name}", ${JSON.stringify(value)}),`), key);
+      assert.ok(readme.includes(`\`${option}\``), key);
+      const standard = option === "add-semicolon" ? false : value;
+      const java = dbeaver.match(new RegExp(`"${option}", (?:CASES, |List.*?\\), )?"?(\\w+)"?,`));
+      assert.equal(java?.[1], String(standard), key);
+      options[option] = value;
+      n++;
+    }
+  }
+  assert.equal(dbeaver.match(/^ +(flag|number|choice)\("/gm).length, n);
+  assert.equal(renkov.format(sql, options).text, renkov.format(sql, {}).text);
+  // The core knows the names: every one of them has an effect.
+  for (const [option, value] of Object.entries(options)) {
+    if (typeof value === "boolean") {
+      assert.notEqual(renkov.format(sql, { [option]: !value }).text, renkov.format(sql, {}).text, option);
+    }
+  }
+});
+
 test("reports problems with offsets in the formatted text", () => {
   const { text, problems } = renkov.format("select '한글😀';select 1 from;", {});
   assert.equal(text, "SELECT\n    '한글😀';\n\nselect 1 from;");

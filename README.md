@@ -3,7 +3,7 @@
 Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다.
 
 - **Trino 문법 전체를 대상으로 합니다.** SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
-- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자만 바꾸고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
+- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자를 바꾸고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `INT` 같은 타입 이름을 `INTEGER`로 씁니다. 모두 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
 - **틀린 SQL은 건드리지 않습니다.** 문법에 맞지 않는 문장만 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
 - **템플릿을 이해합니다.** `${var}`, `{{ ref('x') }}`, `{% if %}`, `:param`, `?`, DBeaver의 `@set`
 
@@ -48,48 +48,7 @@ FROM
 
 `[sql]`에 다른 기본 포맷터를 이미 지정했다면 `"editor.defaultFormatter": "anarchy54.renkov"`로 바꿔야 합니다.
 
-| 설정 | 기본값 | 값 |
-| --- | --- | --- |
-| `renkov.lineWidth` | `80` | 20 ~ 1000 (한글은 두 칸) |
-| `renkov.indentWidth` | `4` | 1 ~ 16 |
-| `renkov.useTabs` | `false` | |
-| `renkov.keywordCase` | `upper` | `upper`, `lower`, `preserve` |
-| `renkov.typeCase` | `upper` | `upper`, `lower`, `preserve` |
-| `renkov.functionCase` | `lower` | `upper`, `lower`, `preserve` |
-| `renkov.commaStyle` | `trailing` | `trailing`, `leading` |
-| `renkov.breakSelect` | `true` | 컬럼이 하나여도 `SELECT` 아래 줄에 씁니다 |
-| `renkov.breakFrom` | `true` | 테이블이 하나여도 `FROM` 아래 줄에 씁니다 |
-| `renkov.breakWhere` | `true` | 조건이 짧아도 `WHERE`와 `HAVING` 아래 줄에 씁니다 |
-| `renkov.breakCase` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
-| `renkov.breakLists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
-| `renkov.addAs` | `true` | `AS`가 생략된 별칭에 `AS`를 넣습니다 |
-| `renkov.addSemicolon` | `true` | 끝에 `;`가 없는 문장에 `;`를 넣습니다. Jinja 템플릿이 있는 파일(dbt)에는 넣지 않습니다 |
-| `renkov.showProblems` | `true` | 포맷하지 못한 문장 표시 |
-
-긴 함수 호출은 덜 나누는 방법부터 차례로 시도합니다.
-
-```sql
-SELECT
-    -- 별칭만 넘치면 별칭을 내립니다.
-    max_by(orders.customer_name, orders.created_at)
-        AS name_of_the_customer_of_the_last_order,
-    -- 호출이 길면 인자를 한 줄에 모아 내립니다.
-    max_by(
-        orders_archive.customer_full_name, orders_archive.created_at_timestamp
-    ) AS last_customer,
-    -- 인자 안에 다른 호출이 있거나 한 줄에 안 들어가면 하나씩 나눕니다.
-    coalesce(
-        max_by(orders.customer_name, orders.created_at),
-        max_by(orders.guest_name, orders.created_at),
-        'unknown'
-    ) AS last_name,
-    -- FILTER와 OVER는 괄호 안을 내립니다.
-    row_number() OVER (
-        PARTITION BY customer_id ORDER BY created_at DESC
-    ) AS newest_order_rank
-FROM
-    orders;
-```
+바꿀 수 있는 것은 [설정](#설정)에 모두 있습니다. 설정 화면에서 `renkov`를 검색하면 종류별로 묶여 나옵니다.
 
 ## 포맷하지 않을 부분 표시하기
 
@@ -178,9 +137,9 @@ GROUP BY
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
-포맷터로 `Renkov (trino)`를 고르면 바로 아래에 옵션이 나타납니다. 바꾸면 미리보기에 바로 반영되고, DBeaver를 다시 시작하지 않아도 됩니다.
+포맷터로 `Renkov (trino)`를 고르면 바로 아래에 옵션이 종류별 탭으로 나타납니다. 바꾸면 미리보기에 바로 반영되고, DBeaver를 다시 시작하지 않아도 됩니다.
 
-옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 저장됩니다. 이 파일을 직접 고치거나 다른 PC로 복사해도 됩니다. 위 표의 VS Code 설정을 모두 쓸 수 있고(`showProblems` 제외), 이름은 `lineWidth`를 `line-width`로 바꾸는 식으로 적습니다. 모르는 이름이나 잘못된 값은 무시합니다.
+옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 저장됩니다. 이 파일을 직접 고치거나 다른 PC로 복사해도 됩니다. 쓸 수 있는 이름은 [설정](#설정)에 있습니다. 모르는 이름이나 잘못된 값은 무시합니다.
 
 ```properties
 line-width=120
@@ -199,6 +158,328 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 - 릴리즈의 `renkov-windows-x64.zip`에 든 실행 파일: `"C:\tools\renkov.exe"`
 
 옵션은 뒤에 붙입니다. 예: `--keyword-case lower --comma-style leading`
+
+## 설정
+
+설정 이름은 세 곳에서 같습니다. VS Code에서는 앞에 `renkov.`을 붙입니다(`renkov.lineWidth`). DBeaver의 `renkov.properties`와 명령줄에서는 `line-width`처럼 씁니다. 기본값은 어디서나 같고, `addSemicolon`만 DBeaver와 표준 입력에서 꺼져 있습니다.
+
+### 줄을 나누는 규칙
+
+기본 설정에서 줄바꿈은 세 가지로 나뉩니다. 괄호 안은 그 모양을 바꾸는 설정입니다.
+
+| 언제 나누나 | 대상 |
+| --- | --- |
+| **항상** (하나뿐이거나 짧아도) | `WITH`(`breakWith`), `SELECT`(`breakSelect`), `FROM`(`breakFrom`), `WHERE`와 `HAVING`(`breakWhere`), 서브쿼리(`breakSubqueries`), `CASE ... END`(`breakCase`), `SET`·`WITH SESSION`·`WINDOW`·`MEASURES`·`SUBSET`·`DEFINE`(`breakSet`), `CREATE TABLE`의 컬럼 정의(`breakColumns`), `WITH (...)` 속성(`breakProperties`), `MATCH_RECOGNIZE`·`PIVOT`·`JSON_TABLE`·`NEAREST`(`breakTableFunctions`), 함수 정의(`breakFunctions`) |
+| **2개 이상일 때** | `WHERE`·`HAVING`·`ON`에서 `AND`·`OR`로 이어지는 조건(`breakConditions`), `VALUES`의 행(`breakValues`) |
+| **줄 너비를 넘을 때만** | `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), `GROUP BY`·`ORDER BY`(`breakGroupBy`), 조건이 하나인 `JOIN ... ON`(`breakOn`), 함수 호출과 `OVER (...)`·`FILTER (...)`(`breakArguments`), 별칭(`breakAlias`), 컬럼 정의 안의 `WITH (...)`, `CREATE TABLE t (a, b) AS`처럼 이름만 있는 목록, `BETWEEN`, 계산식, `GRANT` |
+
+`break...` 설정을 끄면 짧은 것은 한 줄에 두고 줄 너비를 넘을 때 나눕니다. `breakSelect`, `breakFrom`, `breakSet`은 꺼도 항목이 2개 이상이면 나눕니다. `breakLists`, `breakArguments`, `breakAlias`는 줄 너비를 넘을 때 어떻게 나눌지를 정합니다.
+
+`INSERT INTO t` 다음의 쿼리, `UNION`, `LIMIT`, `MERGE`의 `WHEN`처럼 새 절이 시작하는 곳은 설정과 관계없이 줄을 바꿉니다.
+
+### 줄과 들여쓰기
+
+| 설정 (VS Code) | 이름 (DBeaver, 명령줄) | 기본값 | 뜻 |
+| --- | --- | --- | --- |
+| `lineWidth` | `line-width` | `80` | 한 줄의 최대 너비, 20 ~ 1000. 한글은 두 칸으로 셉니다 |
+| `indentWidth` | `indent-width` | `4` | 들여쓰기 한 단계의 칸 수, 1 ~ 16 |
+| `useTabs` | `use-tabs` | `false` | 탭으로 들여씁니다 |
+| `commaStyle` | `comma-style` | `trailing` | 나뉜 목록의 콤마를 줄 끝(`trailing`) 또는 줄 앞(`leading`)에 둡니다 |
+
+### 대소문자와 표기
+
+| 설정 (VS Code) | 이름 (DBeaver, 명령줄) | 기본값 | 뜻 |
+| --- | --- | --- | --- |
+| `keywordCase` | `keyword-case` | `upper` | `SELECT` 같은 키워드의 대소문자: 대문자(`upper`), 소문자(`lower`), 그대로(`preserve`) |
+| `typeCase` | `type-case` | `upper` | `VARCHAR` 같은 타입의 대소문자: 대문자(`upper`), 소문자(`lower`), 그대로(`preserve`) |
+| `functionCase` | `function-case` | `lower` | `count` 같은 함수 이름의 대소문자: 대문자(`upper`), 소문자(`lower`), 그대로(`preserve`) |
+| `fullTypeNames` | `full-type-names` | `true` | 데이터 타입을 정식 이름으로 바꿉니다. `INT`는 `INTEGER`, `DOUBLE PRECISION`은 `DOUBLE`, `ARRAY<T>`는 `ARRAY(T)`, `MAP<K, V>`는 `MAP(K, V)`로 씁니다 |
+| `addAs` | `add-as` | `true` | `AS`가 생략된 별칭에 `AS`를 넣습니다 |
+| `addSemicolon` | `add-semicolon` | `true` (DBeaver와 표준 입력은 `false`) | 끝에 `;`가 없는 문장에 `;`를 넣습니다. Jinja 템플릿이 있는 파일(dbt)에는 넣지 않습니다 |
+
+`fullTypeNames`가 바꾸는 이름은 다음 네 가지뿐입니다. 모두 Trino가 완전히 같은 타입으로 다루는 이름입니다.
+
+| 원래 이름 | 바꾼 이름 |
+| --- | --- |
+| `INT` | `INTEGER` |
+| `DOUBLE PRECISION` | `DOUBLE` |
+| `ARRAY<T>` | `ARRAY(T)` |
+| `MAP<K, V>` | `MAP(K, V)` |
+
+타입 자리에서만 바꾸고, 이름이 `int`인 컬럼, 별칭, 함수는 그대로 둡니다. `TIMESTAMP`를 `TIMESTAMP(3)`으로 쓰는 것처럼 생략된 정밀도를 채우지는 않습니다. `NUMERIC`이나 `STRING`처럼 Trino에 없는 타입 이름도 그대로 둡니다.
+
+### 쿼리의 줄바꿈
+
+| 설정 (VS Code) | 이름 (DBeaver, 명령줄) | 기본값 | 뜻 |
+| --- | --- | --- | --- |
+| `breakWith` | `break-with` | `true` | CTE와 함수를 `WITH` 아래 줄에 들여써서 씁니다. 끄면 첫 항목을 `WITH`와 같은 줄에서 시작합니다 |
+| `breakSelect` | `break-select` | `true` | 컬럼이 하나여도 `SELECT` 아래 줄에 씁니다 |
+| `breakFrom` | `break-from` | `true` | 테이블이 하나여도 `FROM` 아래 줄에 씁니다 |
+| `breakOn` | `break-on` | `false` | `ON`을 항상 `JOIN` 아래 줄에 씁니다. 끄면 한 줄에 들어가는 조건 하나는 `JOIN`과 같은 줄에 둡니다 |
+| `breakWhere` | `break-where` | `true` | 조건이 짧아도 `WHERE`와 `HAVING` 아래 줄에 씁니다 |
+| `breakConditions` | `break-conditions` | `true` | `WHERE`, `HAVING`, `ON`에서 `AND`, `OR`로 이어지는 조건을 짧아도 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
+| `breakGroupBy` | `break-group-by` | `false` | `GROUP BY`와 `ORDER BY`의 항목을 항상 아래 줄에 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
+| `breakSubqueries` | `break-subqueries` | `true` | 서브쿼리도 다른 쿼리와 똑같이 줄을 나눕니다. 끄면 컬럼 하나, 테이블 하나, 조건 하나 이하의 단순한 서브쿼리는 줄 너비 안에서 한 줄로 씁니다 |
+| `breakValues` | `break-values` | `true` | `VALUES`의 행이 2개 이상이면 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
+
+### 식의 줄바꿈
+
+| 설정 (VS Code) | 이름 (DBeaver, 명령줄) | 기본값 | 뜻 |
+| --- | --- | --- | --- |
+| `breakCase` | `break-case` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
+| `breakLists` | `break-lists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
+| `breakArguments` | `break-arguments` | `false` | 줄 너비를 넘는 함수 호출은 바로 인자를 한 줄에 하나씩, `OVER (...)`는 절을 한 줄에 하나씩 나눕니다. 끄면 먼저 괄호 안의 한 줄에 모두 모아 봅니다 |
+| `breakAlias` | `break-alias` | `true` | 별칭이 줄 너비를 넘으면 별칭만 다음 줄로 내립니다. 끄면 별칭은 그대로 두고 앞의 식을 나눕니다 |
+
+### DDL, DML, 함수의 줄바꿈
+
+| 설정 (VS Code) | 이름 (DBeaver, 명령줄) | 기본값 | 뜻 |
+| --- | --- | --- | --- |
+| `breakSet` | `break-set` | `true` | `SET`, `WITH SESSION`, `WINDOW`, `MEASURES`, `SUBSET`, `DEFINE`의 항목이 하나여도 키워드 아래 줄에 씁니다 |
+| `breakColumns` | `break-columns` | `true` | `CREATE TABLE`의 컬럼 정의를 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
+| `breakProperties` | `break-properties` | `true` | `WITH (...)` 속성이 하나여도 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
+| `breakTableFunctions` | `break-table-functions` | `true` | `MATCH_RECOGNIZE`, `PIVOT`, `JSON_TABLE`, `NEAREST`의 괄호 안을 짧아도 여러 줄로 나눕니다 |
+| `breakFunctions` | `break-functions` | `true` | 함수의 `RETURNS`, 속성, 구현부를 각각 다른 줄에 씁니다. 끄면 구현부가 `RETURN` 하나인 짧은 함수는 한 줄로 씁니다 |
+| `indentFunctions` | `indent-functions` | `true` | 함수의 `RETURNS`, 속성, 구현부를 `FUNCTION`보다 한 단계 들여씁니다 |
+
+### 편집기
+
+VS Code에만 있는 설정입니다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `showProblems` | `true` | Trino 문법에 맞지 않아 포맷하지 않은 문장을 편집기에 표시합니다 |
+
+### 설정을 바꾼 모양
+
+**`breakWith: false`**
+
+```sql
+-- 기본값
+WITH
+    a AS (
+        SELECT
+            1
+    ),
+    b AS (
+        SELECT
+            2
+    )
+SELECT
+    *
+FROM
+    a;
+
+-- breakWith: false
+WITH a AS (
+    SELECT
+        1
+),
+b AS (
+    SELECT
+        2
+)
+SELECT
+    *
+FROM
+    a;
+```
+
+**`breakSubqueries: false`**
+
+```sql
+-- 기본값
+SELECT
+    a,
+    (
+        SELECT
+            max(x)
+        FROM
+            u
+        WHERE
+            u.id = t.id
+    ) AS m
+FROM
+    t
+WHERE
+    b IN (
+        SELECT
+            id
+        FROM
+            v
+    );
+
+-- breakSubqueries: false
+SELECT
+    a,
+    (SELECT max(x) FROM u WHERE u.id = t.id) AS m
+FROM
+    t
+WHERE
+    b IN (SELECT id FROM v);
+```
+
+**`breakConditions: false`**
+
+```sql
+-- 기본값
+SELECT
+    a
+FROM
+    t
+    JOIN u
+        ON t.a = u.a
+        AND t.b = u.b
+WHERE
+    a = 1
+    AND b = 2;
+
+-- breakConditions: false
+SELECT
+    a
+FROM
+    t
+    JOIN u ON t.a = u.a AND t.b = u.b
+WHERE
+    a = 1 AND b = 2;
+```
+
+**`breakOn: true`**
+
+```sql
+-- 기본값
+SELECT
+    a
+FROM
+    t
+    JOIN u ON t.a = u.a;
+
+-- breakOn: true
+SELECT
+    a
+FROM
+    t
+    JOIN u
+        ON t.a = u.a;
+```
+
+**`breakGroupBy: true`**
+
+```sql
+-- 기본값
+SELECT
+    a,
+    b
+FROM
+    t
+GROUP BY a, b
+ORDER BY a;
+
+-- breakGroupBy: true
+SELECT
+    a,
+    b
+FROM
+    t
+GROUP BY
+    a,
+    b
+ORDER BY
+    a;
+```
+
+**`breakArguments: true`**
+
+```sql
+-- 기본값
+SELECT
+    max_by(
+        orders_archive.customer_full_name, orders_archive.created_at_timestamp
+    ) AS last_customer
+FROM
+    t;
+
+-- breakArguments: true
+SELECT
+    max_by(
+        orders_archive.customer_full_name,
+        orders_archive.created_at_timestamp
+    ) AS last_customer
+FROM
+    t;
+```
+
+**`breakAlias: false`**
+
+```sql
+-- 기본값
+SELECT
+    max_by(orders.customer_name, orders.created_at)
+        AS name_of_the_customer_of_the_last_order
+FROM
+    t;
+
+-- breakAlias: false
+SELECT
+    max_by(
+        orders.customer_name, orders.created_at
+    ) AS name_of_the_customer_of_the_last_order
+FROM
+    t;
+```
+
+**`breakFunctions: false`**
+
+```sql
+-- 기본값
+CREATE FUNCTION f(x INTEGER)
+    RETURNS INTEGER
+    RETURN x + 1;
+
+-- breakFunctions: false
+CREATE FUNCTION f(x INTEGER) RETURNS INTEGER RETURN x + 1;
+```
+
+**`indentFunctions: false`**
+
+```sql
+-- 기본값
+CREATE FUNCTION f(x INTEGER)
+    RETURNS INTEGER
+    RETURN x + 1;
+
+-- indentFunctions: false
+CREATE FUNCTION f(x INTEGER)
+RETURNS INTEGER
+RETURN x + 1;
+```
+
+### 긴 함수 호출
+
+긴 함수 호출은 덜 나누는 방법부터 차례로 시도합니다.
+
+```sql
+SELECT
+    -- 별칭만 넘치면 별칭을 내립니다.
+    max_by(orders.customer_name, orders.created_at)
+        AS name_of_the_customer_of_the_last_order,
+    -- 호출이 길면 인자를 한 줄에 모아 내립니다.
+    max_by(
+        orders_archive.customer_full_name, orders_archive.created_at_timestamp
+    ) AS last_customer,
+    -- 인자 안에 다른 호출이 있거나 한 줄에 안 들어가면 하나씩 나눕니다.
+    coalesce(
+        max_by(orders.customer_name, orders.created_at),
+        max_by(orders.guest_name, orders.created_at),
+        'unknown'
+    ) AS last_name,
+    -- FILTER와 OVER는 괄호 안을 내립니다.
+    row_number() OVER (
+        PARTITION BY customer_id ORDER BY created_at DESC
+    ) AS newest_order_rank
+FROM
+    orders;
+```
 
 ## 명령줄
 

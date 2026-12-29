@@ -97,6 +97,77 @@ fn options() {
     assert!(Options::default().set("nope", "5").is_err());
 }
 
+/// Every option changes its own part only; the defaults are in the golden files.
+#[test]
+fn break_options() {
+    let check = |sql: &str, name: &str, value: &str, expected: &str| {
+        let text = with(sql, &[(name, value)]);
+        assert!(text.contains(expected), "{name}\n{text}");
+        assert!(!with(sql, &[]).contains(expected), "{name} has no effect");
+        assert_eq!(with(&text, &[(name, value)]), text, "{name} is not stable");
+    };
+    let off = |sql: &str, name: &str, expected: &str| check(sql, name, "false", expected);
+    let on = |sql: &str, name: &str, expected: &str| check(sql, name, "true", expected);
+
+    off("with a as (select 1), b as (select 2) select 1", "break-with", "WITH a AS (\n    SELECT\n        1\n),\nb AS (");
+    off("select (select max(x) from t where a = 1)", "break-subqueries", "    (SELECT max(x) FROM t WHERE a = 1)");
+    off("values (1, 2), (3, 4)", "break-values", "VALUES (1, 2), (3, 4)");
+    on("select a from t group by a, b", "break-group-by", "GROUP BY\n    a,\n    b");
+    on("select a from t order by a", "break-group-by", "ORDER BY\n    a");
+    off("select a from t where a = 1 and b = 2", "break-conditions", "WHERE\n    a = 1 AND b = 2");
+    off("select a from t join u on t.a = u.a and t.b = u.b", "break-conditions", "JOIN u ON t.a = u.a AND t.b = u.b");
+    on("select a from t join u on t.a = u.a", "break-on", "    JOIN u\n        ON t.a = u.a");
+    let long = "max_by(orders_archive.customer_full_name, orders_archive.created_at_timestamp)";
+    on(&format!("select {long} as last_customer"), "break-arguments", "name,\n        orders_archive.created");
+    off(
+        "select max_by(orders.customer_name, orders.created_at) as name_of_the_customer_of_the_last_order",
+        "break-alias",
+        "\n    ) AS name_of",
+    );
+    off("update t set a = 1", "break-set", "UPDATE t\nSET a = 1");
+    off("select a from t window w as (partition by a)", "break-set", "\nWINDOW w AS (");
+    off("create table t (a bigint, b date)", "break-columns", "CREATE TABLE t (a BIGINT, b DATE)");
+    off("create schema s with (a = 1)", "break-properties", "\nWITH (a = 1)");
+    off("select a from t pivot (sum(a) for b in (1, 2))", "break-table-functions", "PIVOT (sum(a) FOR b IN (1, 2))");
+    off("create function f() returns date return x", "break-functions", "FUNCTION f() RETURNS DATE RETURN x");
+    off("create function f() returns date return x", "indent-functions", "f()\nRETURNS DATE\nRETURN x");
+}
+
+#[test]
+fn subqueries_on_one_line_only_if_simple() {
+    let sql = |s: &str| with(&format!("select a from t where a in ({s})"), &[("break-subqueries", "false")]);
+    for simple in ["SELECT id FROM u", "SELECT id FROM u WHERE a = 1", "TABLE u"] {
+        assert!(sql(simple).contains(&format!("a IN ({simple})")), "{}", sql(simple));
+    }
+    // The same layout as for other queries.
+    for s in ["select id, b from u", "select id from u join v using (a)", "select id from u where a = 1 and b = 2",
+        "select id from u group by 1", "select 1 union select 2",
+        "select identifier_of_the_customer from the_other_catalog.schema.table_with_long_name"] {
+        assert_eq!(sql(s), fmt(&format!("select a from t where a in ({s})")));
+    }
+}
+
+#[test]
+fn full_type_names() {
+    assert_eq!(
+        fmt("select int, t.int, \"int\", int(3), int '5', cast(a as row(int int, b int)), cast(a as map<int, array<int>>), double precision '1'"),
+        "SELECT\n    int,\n    t.int,\n    \"int\",\n    int(3),\n    INTEGER '5',\n    cast(a AS ROW(int INTEGER, b INTEGER)),\n    \
+         cast(a AS MAP(INTEGER, ARRAY(INTEGER))),\n    DOUBLE '1'"
+    );
+    // Also as the last token, where the semicolon is added.
+    let last = |t: &str| format(&format!("alter table t alter column a set data type {t}"), &Options::default()).text;
+    assert!(last("int").ends_with("TYPE INTEGER;"));
+    assert!(last("double precision").ends_with("TYPE DOUBLE;"));
+    assert!(last("array<int>").ends_with("TYPE ARRAY(INTEGER);"));
+    // Precision is not added, and comments stay.
+    let same = "SELECT\n    cast(a AS TIMESTAMP),\n    cast(a AS DECIMAL),\n    cast(a AS DOUBLE /* c */ PRECISION),\n    \
+                cast(a AS ARRAY(/* c */ INTEGER)),\n    cast(a AS TIMESTAMP(3) WITHOUT TIME ZONE)";
+    assert_eq!(fmt(same), same);
+    assert!(with("select cast(a as int), cast(a as INT)", &[("type-case", "preserve")]).contains("integer),\n    cast(a AS INTEGER"));
+    let off = "SELECT\n    cast(a AS ARRAY<INT>),\n    cast(a AS DOUBLE PRECISION)";
+    assert_eq!(with(off, &[("full-type-names", "false")]), off);
+}
+
 #[test]
 fn short_clauses_and_missing_as() {
     let sql = "select case when a then 1 end x from t u where a having b";
@@ -295,15 +366,15 @@ fn function_bodies() {
     );
     assert_eq!(
         fmt("create function f() returns int begin return 1; end"),
-        "CREATE FUNCTION f()\n    RETURNS INT\n    BEGIN\n        RETURN 1;\n    END"
+        "CREATE FUNCTION f()\n    RETURNS INTEGER\n    BEGIN\n        RETURN 1;\n    END"
     );
     assert_eq!(
         fmt("with function f() returns int return 1 select f()"),
-        "WITH\n    FUNCTION f()\n        RETURNS INT\n        RETURN 1\nSELECT\n    f()"
+        "WITH\n    FUNCTION f()\n        RETURNS INTEGER\n        RETURN 1\nSELECT\n    f()"
     );
     assert_eq!(
         fmt("create function f() returns int\n-- renkov: ignore\nbegin return   1; end;"),
-        "CREATE FUNCTION f()\n    RETURNS INT\n    -- renkov: ignore\nbegin return   1; end;"
+        "CREATE FUNCTION f()\n    RETURNS INTEGER\n    -- renkov: ignore\nbegin return   1; end;"
     );
 }
 
@@ -400,6 +471,13 @@ fn fuzz_tokens() {
 fn fuzz_directives() {
     let text = std::fs::read_to_string(std::env::var("CORPUS").unwrap()).unwrap();
     let scripts: Vec<&str> = text.split('\0').collect();
+    // For example OPTIONS="break-with=false break-on=true"
+    // The tokens are compared, so types keep their names.
+    let mut opts = Options { full_type_names: false, ..plain() };
+    for option in std::env::var("OPTIONS").unwrap_or_default().split_whitespace() {
+        let (name, value) = option.split_once('=').unwrap();
+        opts.set(name, value).unwrap();
+    }
     let mut seed = 1u64;
     let mut random = |n: usize| {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -423,8 +501,8 @@ fn fuzz_directives() {
             let c = [format!(" /* renkov: {word} */ "), format!(" -- renkov: {word}\n"), own.clone(), own.clone(), own.clone(), own];
             sql.insert_str(spaces[random(spaces.len())], &c[random(6)]);
         }
-        let once = format(&sql, &plain());
-        let twice = format(&once.text, &plain());
+        let once = format(&sql, &opts);
+        let twice = format(&once.text, &opts);
         // White space next to comments in odd places can still change.
         let dense = |s: &str| s.split_whitespace().collect::<String>();
         assert_eq!(dense(&once.text), dense(&twice.text), "round {round}\n{sql}");
@@ -441,13 +519,13 @@ fn fuzz_directives() {
             text.filter(|t| t != "as").collect::<Vec<_>>()
         };
         assert_eq!(words(&sql, &lexed), words(&once.text, &new), "round {round}\n{sql}");
-        for r in Formatter::new(sql.as_bytes(), &lexed, None, &plain()).regions() {
+        for r in Formatter::new(sql.as_bytes(), &lexed, None, &opts).regions() {
             let start = &lexed.comments[r.comment as usize];
             let end = r.last.map_or(r.end, |l| lexed.comments[l as usize].start as usize);
             assert!(once.text.contains(sql[start.end as usize..end].trim()), "round {round}\n{sql}\n---\n{}", once.text);
         }
         let at = random(sql.len());
-        format_range(&sql, Some(at..at + 1), &plain());
+        format_range(&sql, Some(at..at + 1), &opts);
     }
 }
 

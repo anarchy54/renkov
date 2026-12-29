@@ -302,8 +302,8 @@ FROM
                 1
         );
 
-CREATE FUNCTION f(x INT)
-    RETURNS INT
+CREATE FUNCTION f(x INTEGER)
+    RETURNS INTEGER
     BEGIN
         CASE x
             WHEN 1 THEN
@@ -357,8 +357,8 @@ FROM
     t;
 
 CREATE TABLE t (
-    a INT WITH (p = 1),
-    b INT
+    a INTEGER WITH (p = 1),
+    b INTEGER
 )
 WITH (
     format = 'ORC'
@@ -396,7 +396,7 @@ WITH (
 );
 
 CREATE FUNCTION f()
-    RETURNS INT
+    RETURNS INTEGER
     LANGUAGE python
     WITH (
         handler = 'x'
@@ -408,4 +408,4 @@ WITH (
     a = 1
 ) IN TABLE t;
 
-ALTER TABLE t ADD COLUMN a INT WITH (p = 1);
+ALTER TABLE t ADD COLUMN a INTEGER WITH (p = 1);

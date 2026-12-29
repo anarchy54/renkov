@@ -2,12 +2,13 @@
 //!
 //! There is no syntax tree: every function consumes tokens and emits them, with
 //! layout commands in between. Tokens can neither be lost nor invented that way,
-//! except for the `AS` in front of aliases, which is added if it is missing.
+//! except for the `AS` in front of aliases, which is added if it is missing, and
+//! other names of types (`Sub`).
 //! The grammar follows `SqlBase.g4`, but is more lenient where that is harmless.
 
 use crate::keywords::*;
 use crate::lexer::{Comment, Kind, Token};
-use crate::printer::{flat_width, Cmd, Source};
+use crate::printer::{flat_width, Cmd, Source, Sub};
 use crate::{Case, CommaStyle, Directive, ListStyle, Options};
 
 pub type R<T = ()> = Result<T, &'static str>;
@@ -68,6 +69,9 @@ pub struct Parser<'a> {
     overrun: bool,
     /// Inside `NEAREST (...)`, where `MATCH` ends the relation.
     nearest: bool,
+    /// The next `SELECT`, `FROM` or `WHERE` is part of a subquery that stays on one line if
+    /// it fits (`break_subqueries` is off): it breaks together with the parentheses.
+    inline: bool,
 }
 
 const STATEMENT_START: &[Kw] = &[
@@ -92,6 +96,7 @@ impl<'a> Parser<'a> {
             depth: 0,
             overrun: false,
             nearest: false,
+            inline: false,
         }
     }
 
@@ -106,6 +111,7 @@ impl<'a> Parser<'a> {
         self.depth = 0;
         self.overrun = false;
         self.nearest = false;
+        self.inline = false;
     }
 
     /// Writes the semicolon at `pos`, which closes the statement.
@@ -235,22 +241,25 @@ impl<'a> Parser<'a> {
     }
 
     /// Adds a semicolon to a statement that has none, unless its end is ignored.
-    pub fn add_semicolon(&mut self) -> bool {
+    pub fn add_semicolon(&mut self) {
         let last = self.pos as u32 - 1;
         if self.is_op(&self.tokens[last as usize], ";") {
-            return false;
+            return;
         }
         for c in self.cmds.iter_mut().rev() {
             match *c {
                 Cmd::Tok(k, case) if k == last => {
-                    *c = Cmd::Last(k, case);
-                    return true;
+                    *c = Cmd::Last(k, case, Sub::No);
+                    return;
                 }
-                Cmd::Tok(..) => return false,
+                Cmd::Sub(k, case, sub) if k == last => {
+                    *c = Cmd::Last(k, case, sub);
+                    return;
+                }
+                Cmd::Tok(..) | Cmd::Sub(..) => return,
                 _ => {}
             }
         }
-        false
     }
 
     /// Puts the source text of all ignored units and of `regions`, pairs of `ignore-start`
@@ -290,7 +299,7 @@ impl<'a> Parser<'a> {
             let (end, text_end) = match (unit, region_end) {
                 (Some(unit), _) => {
                     let last = unit.end as u32 - 1;
-                    let end = self.cmds.iter().position(|cmd| matches!(*cmd, Cmd::Tok(k, _) if k == last));
+                    let end = self.cmds.iter().position(|cmd| matches!(*cmd, Cmd::Tok(k, _) | Cmd::Sub(k, ..) if k == last));
                     (end.map(|e| e + 1), self.tokens[last as usize].end as usize)
                 }
                 (_, Some(comment)) => {
@@ -450,6 +459,11 @@ impl<'a> Parser<'a> {
 
     /// Writes the current token and moves on.
     fn tok(&mut self, case: Case) {
+        self.tok_as(case, Sub::No);
+    }
+
+    /// Writes `sub` in place of the current token.
+    fn tok_as(&mut self, case: Case, sub: Sub) {
         let t = self.cur();
         if t.kind == Kind::Eof {
             self.overrun = true;
@@ -459,7 +473,8 @@ impl<'a> Parser<'a> {
             self.write_lead(t.lead);
         }
         let case = if t.kind == Kind::Word { case } else { Case::Preserve };
-        self.push(Cmd::Tok(self.pos as u32, case));
+        let k = self.pos as u32;
+        self.push(if sub == Sub::No { Cmd::Tok(k, case) } else { Cmd::Sub(k, case, sub) });
         if t.trail.0 != t.trail.1 {
             self.write_trail(t.trail);
         }
@@ -844,26 +859,50 @@ impl<'a> Parser<'a> {
         Ok(n)
     }
 
+    /// `min_broken` for `name = value` and `name AS definition`.
+    fn set_min(&self) -> usize {
+        if self.opts.break_set {
+            1
+        } else {
+            2
+        }
+    }
+
+    /// `min_broken` for `GROUP BY` and `ORDER BY`.
+    fn group_min(&self) -> usize {
+        if self.opts.break_group_by {
+            1
+        } else {
+            usize::MAX
+        }
+    }
+
     /// `KW condition` of `WHERE` or `HAVING`, with every operand of a chain on its own line.
     fn condition_clause(&mut self, kw: Kw) -> R<bool> {
         self.unit(|p| p.condition_clause_inner(kw))
     }
 
     fn condition_clause_inner(&mut self, kw: Kw) -> R<bool> {
+        let inline = std::mem::take(&mut self.inline);
         self.expect(kw)?;
         let indent = self.push(Cmd::Nop);
         let brk = self.push(Cmd::Space);
         let own = self.own_comment() || self.line_comment_behind_previous();
         let chain = self.expr()?;
-        let long = self.opts.break_where || own || chain.is_some() || self.block_comments();
-        if long {
-            self.cmds[indent] = Cmd::Indent;
-            self.cmds[brk] = Cmd::Hard;
+        let force = chain.is_some() && self.opts.break_conditions;
+        let must = own || force || self.block_comments();
+        if force {
             self.force(chain);
+        }
+        if self.opts.break_where || must {
+            self.cmds[indent] = Cmd::Indent;
+            self.cmds[brk] = if inline && !must { Cmd::Line } else { Cmd::Hard };
             self.block_end();
             self.push(Cmd::Dedent);
+        } else {
+            self.indent(chain);
         }
-        Ok(long)
+        Ok(must || self.opts.break_where && !inline)
     }
 
     fn force(&mut self, chain: Option<Chain>) {
@@ -1246,9 +1285,7 @@ impl<'a> Parser<'a> {
                 return self.interval_qualifier();
             }
             DOUBLE if next.kw == PRECISION && self.at(2).kind == Kind::Str => {
-                self.tok(self.opts.type_case);
-                self.sp();
-                self.tok(self.opts.type_case);
+                self.double_precision();
                 return self.sp_string();
             }
             ARRAY if self.is_op(next, "[") => {
@@ -1272,7 +1309,7 @@ impl<'a> Parser<'a> {
         let t = self.cur();
         // `DATE '2024-01-01'`
         if self.at(1).kind == Kind::Str && t.kind == Kind::Word && !is_reserved(t.kw) && !self.is_template() {
-            self.tok(self.opts.type_case);
+            self.type_word();
             return self.sp_string();
         }
         if self.op_at(1, "->") {
@@ -1455,7 +1492,7 @@ impl<'a> Parser<'a> {
             // Simple arguments stay together on a line of their own if they fit.
             let together = p.open_bare();
             p.list(Sep::Line, |p| p.argument(function, json))?;
-            if json || p.has_nested_call(together) {
+            if json || p.opts.break_arguments || p.has_nested_call(together) {
                 p.cmds[together] = Cmd::Nop;
             } else {
                 p.close(together, false);
@@ -1750,7 +1787,7 @@ impl<'a> Parser<'a> {
                 p.order_by()?;
             }
             let mut force = false;
-            if p.op(")") {
+            if p.op(")") && !p.opts.break_arguments {
                 p.close(together, false);
                 return Ok(false);
             }
@@ -1806,9 +1843,13 @@ impl<'a> Parser<'a> {
     }
 
     fn order_by(&mut self) -> R {
+        self.order_by_items(usize::MAX)
+    }
+
+    fn order_by_items(&mut self, min_broken: usize) -> R {
         self.expect(ORDER)?;
         self.sp_keys(&[BY])?;
-        self.clause_items(usize::MAX, self.list_sep(), Self::sort_item)?;
+        self.clause_items(min_broken, self.list_sep(), Self::sort_item)?;
         Ok(())
     }
 
@@ -1823,8 +1864,44 @@ impl<'a> Parser<'a> {
 
     // ---- types ----
 
+    /// A word of a type; `INT` becomes `INTEGER`, the only other name that Trino has
+    /// (`TypeRegistry`).
     fn type_word(&mut self) {
-        self.tok(self.opts.type_case);
+        let int = self.opts.full_type_names
+            && self.cur().kind == Kind::Word
+            && self.token_text(self.cur()).eq_ignore_ascii_case(b"int")
+            && !self.op_at(1, "(");
+        self.tok_as(self.opts.type_case, if int { Sub::Integer } else { Sub::No });
+    }
+
+    /// `DOUBLE PRECISION`, which becomes `DOUBLE`.
+    fn double_precision(&mut self) {
+        self.type_word();
+        let (from, to) = (self.tokens[self.pos - 1].trail, self.cur().lead);
+        if self.opts.full_type_names && from.0 == from.1 && to.0 == to.1 {
+            self.tok_as(Case::Preserve, Sub::Empty);
+        } else {
+            self.sp();
+            self.type_word();
+        }
+    }
+
+    /// `<type, type>` as `(type, type)`.
+    fn type_arguments(&mut self) -> R {
+        let g = self.open();
+        self.tok_as(Case::Preserve, Sub::Open);
+        self.push(Cmd::Indent);
+        self.push(Cmd::Soft);
+        self.list(Sep::Line, Self::data_type)?;
+        self.block_end();
+        self.push(Cmd::Dedent);
+        self.push(Cmd::Soft);
+        if !self.op(">") {
+            return Err(">");
+        }
+        self.tok_as(Case::Preserve, Sub::Close);
+        self.close(g, false);
+        Ok(())
     }
 
     fn type_parameter(&mut self) -> R {
@@ -1865,11 +1942,7 @@ impl<'a> Parser<'a> {
                     self.sp();
                 }
             }
-            DOUBLE if self.is_at(1, PRECISION) => {
-                self.type_word();
-                self.sp();
-                self.type_word();
-            }
+            DOUBLE if self.is_at(1, PRECISION) => self.double_precision(),
             TIMESTAMP | TIME => {
                 self.type_word();
                 if self.op("(") {
@@ -1883,8 +1956,11 @@ impl<'a> Parser<'a> {
                 }
             }
             _ => {
+                let generic = self.any(&[ARRAY, MAP]) && self.opts.full_type_names;
                 self.type_word();
-                if self.op("<") {
+                if self.op("<") && generic {
+                    self.type_arguments()?;
+                } else if self.op("<") {
                     self.raw();
                     self.short_list(Self::data_type)?;
                     self.expect_op(">")?;
@@ -1960,7 +2036,12 @@ impl<'a> Parser<'a> {
 
     /// `(query)`; short queries stay on one line unless `force` is set.
     fn query_in_parens(&mut self, force: bool) -> R {
-        self.parens(force, |p| p.query(false).map(|simple| !simple))
+        self.parens(force, |p| {
+            p.inline = !force && !p.opts.break_subqueries;
+            let simple = p.query(false)?;
+            p.inline = false;
+            Ok(!simple)
+        })
     }
 
     /// Returns whether the query is simple enough for a single line.
@@ -1996,7 +2077,7 @@ impl<'a> Parser<'a> {
         }
         if self.is(ORDER) {
             self.line();
-            self.unit(Self::order_by)?;
+            self.unit(|p| p.order_by_items(p.group_min()))?;
         }
         if self.is(OFFSET) {
             self.line();
@@ -2052,23 +2133,16 @@ impl<'a> Parser<'a> {
         let cte = |p: &Self| p.is_at(1, AS) || p.op_at(1, "(");
         if self.is(SESSION) && !cte(self) {
             self.sp_keys(&[SESSION])?;
-            self.clause_items(1, Sep::Line, Self::assignment)?;
+            self.clause_items(self.set_min(), Sep::Line, Self::assignment)?;
             return Ok(());
         }
         if self.is(FUNCTION) && !cte(self) {
-            self.push(Cmd::Indent);
-            self.push(Cmd::Hard);
-            self.list(Sep::Hard, Self::function_specification)?;
-            self.block_end();
-            self.push(Cmd::Dedent);
-            return Ok(());
+            return self.with_items(Self::function_specification);
         }
         if self.is(RECURSIVE) {
             self.sp_keys(&[RECURSIVE])?;
         }
-        self.push(Cmd::Indent);
-        self.push(Cmd::Hard);
-        self.list(Sep::Hard, |p| {
+        self.with_items(|p| {
             p.name()?;
             if p.op("(") {
                 p.sp();
@@ -2077,7 +2151,18 @@ impl<'a> Parser<'a> {
             p.sp_keys(&[AS])?;
             p.sp();
             p.query_in_parens(true)
-        })?;
+        })
+    }
+
+    fn with_items(&mut self, item: impl Fn(&mut Self) -> R) -> R {
+        if !self.opts.break_with {
+            self.sp();
+            self.list(Sep::Hard, item)?;
+            return Ok(());
+        }
+        self.push(Cmd::Indent);
+        self.push(Cmd::Hard);
+        self.list(Sep::Hard, item)?;
         self.block_end();
         self.push(Cmd::Dedent);
         Ok(())
@@ -2093,7 +2178,7 @@ impl<'a> Parser<'a> {
             }
             VALUES => {
                 self.key();
-                let rows = if top && self.op("(") { 2 } else { usize::MAX };
+                let rows = if top && self.opts.break_values && self.op("(") { 2 } else { usize::MAX };
                 self.clause_items(rows, Sep::Line, Self::expr_in)?;
                 Ok(true)
             }
@@ -2111,6 +2196,7 @@ impl<'a> Parser<'a> {
     }
 
     fn select(&mut self) -> R<bool> {
+        let inline = std::mem::take(&mut self.inline);
         self.expect(SELECT)?;
         if self.any(&[DISTINCT, ALL]) && !self.op_at(1, ",") && !self.op_at(1, ".") && !self.op_at(1, ";")
             && !self.is_at(1, FROM) && self.at(1).kind != Kind::Eof
@@ -2118,14 +2204,22 @@ impl<'a> Parser<'a> {
             self.sp();
             self.key();
         }
-        let min_broken = if self.opts.break_select { 1 } else { 2 };
+        let min_broken = if self.opts.break_select && !inline { 1 } else { 2 };
+        let group = self.cmds.len();
         let mut simple = self.clause_items(min_broken, Sep::Line, Self::select_item)? == 1;
+        if inline && self.opts.break_select && matches!(self.cmds[group], Cmd::Group { force: false, .. }) {
+            let end = self.cmds.len() - 1;
+            self.cmds[group] = Cmd::Nop;
+            self.cmds[end] = Cmd::Nop;
+        }
         if self.is(FROM) {
             self.line();
+            self.inline = inline;
             simple &= self.unit(Self::from_clause)?;
         }
         if self.is(WHERE) {
             self.line();
+            self.inline = inline;
             simple &= !self.condition_clause(WHERE)?;
         }
         if self.is(GROUP) {
@@ -2142,7 +2236,7 @@ impl<'a> Parser<'a> {
             simple = false;
             self.line();
             self.key();
-            self.clause_items(1, Sep::Line, |p| {
+            self.clause_items(self.set_min(), Sep::Line, |p| {
                 p.name()?;
                 p.sp_keys(&[AS])?;
                 p.sp();
@@ -2159,7 +2253,7 @@ impl<'a> Parser<'a> {
             self.sp();
             self.key();
         }
-        self.clause_items(usize::MAX, self.list_sep(), |p| {
+        self.clause_items(self.group_min(), self.list_sep(), |p| {
             if p.any(&[ROLLUP, CUBE]) {
                 p.key();
                 p.sp();
@@ -2201,7 +2295,8 @@ impl<'a> Parser<'a> {
         }
         // An alias that does not fit goes to the next line, before a call is broken. But
         // it stays behind `OVER (..)` and the like, which are broken instead.
-        let w = if self.behind_call_suffix() { self.push(Cmd::Space) } else { self.wrap() };
+        let stays = !self.opts.break_alias || self.behind_call_suffix();
+        let w = if stays { self.push(Cmd::Space) } else { self.wrap() };
         if self.is(AS) {
             self.key();
             self.sp_name()?;
@@ -2266,6 +2361,7 @@ impl<'a> Parser<'a> {
 
     /// Returns whether there is only one relation and no join.
     fn from_clause(&mut self) -> R<bool> {
+        let inline = std::mem::take(&mut self.inline);
         self.expect(FROM)?;
         let indent = self.push(Cmd::Nop);
         let brk = self.push(Cmd::Space);
@@ -2280,7 +2376,7 @@ impl<'a> Parser<'a> {
         }
         if self.opts.break_from || own || several {
             self.cmds[indent] = Cmd::Indent;
-            self.cmds[brk] = Cmd::Hard;
+            self.cmds[brk] = if inline && !own { Cmd::Line } else { Cmd::Hard };
             self.block_end();
             self.push(Cmd::Dedent);
         }
@@ -2339,15 +2435,18 @@ impl<'a> Parser<'a> {
         self.expect(ON)?;
         self.sp();
         let chain = self.expr()?;
-        self.force(chain);
+        let several = chain.is_some() && self.opts.break_conditions;
+        if several {
+            self.force(chain);
+        }
         self.push(Cmd::Dedent);
-        self.close(g, chain.is_some() || own);
+        self.close(g, several || own || self.opts.break_on);
         Ok(())
     }
 
     /// `[AS] name [(columns)]`
     fn alias(&mut self) -> R {
-        let w = self.wrap();
+        let w = if self.opts.break_alias { self.wrap() } else { self.push(Cmd::Space) };
         if self.is(AS) {
             self.key();
             self.sp_name()?;
@@ -2358,7 +2457,9 @@ impl<'a> Parser<'a> {
             self.sp();
             self.names()?;
         }
-        self.unwrap(w);
+        if self.cmds[w] != Cmd::Space {
+            self.unwrap(w);
+        }
         Ok(())
     }
 
@@ -2433,7 +2534,7 @@ impl<'a> Parser<'a> {
                 self.key();
                 self.sp();
                 let outer = std::mem::replace(&mut self.nearest, true);
-                self.parens(true, |p| {
+                self.parens(false, |p| {
                     p.from_clause()?;
                     if p.is(WHERE) {
                         p.line();
@@ -2441,7 +2542,7 @@ impl<'a> Parser<'a> {
                     }
                     p.line();
                     p.condition_clause(MATCH)?;
-                    Ok(true)
+                    Ok(p.opts.break_table_functions)
                 })?;
                 self.nearest = outer;
                 return Ok(());
@@ -2473,7 +2574,7 @@ impl<'a> Parser<'a> {
     }
 
     fn json_table(&mut self) -> R {
-        self.parens(true, |p| {
+        self.parens(false, |p| {
             p.expr_in()?;
             p.json_options()?;
             if !p.op(",") {
@@ -2492,14 +2593,14 @@ impl<'a> Parser<'a> {
                 p.json_plan()?;
             }
             p.json_options()?;
-            Ok(true)
+            Ok(p.opts.break_table_functions)
         })
     }
 
     fn json_columns(&mut self) -> R {
         self.expect(COLUMNS)?;
         self.sp();
-        self.parens(true, |p| {
+        self.parens(false, |p| {
             p.list(Sep::Line, |p| {
                 if p.is(NESTED) && (p.is_at(1, PATH) || p.at(1).kind == Kind::Str) {
                     p.key();
@@ -2528,7 +2629,7 @@ impl<'a> Parser<'a> {
                 p.close(g, false);
                 Ok(())
             })
-            .map(|_| true)
+            .map(|_| p.opts.break_table_functions)
         })
     }
 
@@ -2554,7 +2655,7 @@ impl<'a> Parser<'a> {
     }
 
     fn pivot(&mut self) -> R {
-        self.parens(true, |p| {
+        self.parens(false, |p| {
             p.list(Sep::Line, Self::aliased_expr)?;
             p.line();
             p.expect(FOR)?;
@@ -2571,14 +2672,14 @@ impl<'a> Parser<'a> {
                 p.line();
                 p.group_by()?;
             }
-            Ok(true)
+            Ok(p.opts.break_table_functions)
         })
     }
 
     // ---- row pattern matching ----
 
     fn match_recognize(&mut self) -> R {
-        self.parens(true, |p| {
+        self.parens(false, |p| {
             let mut first = true;
             let mut next = |p: &mut Self| {
                 if !std::mem::take(&mut first) {
@@ -2617,13 +2718,13 @@ impl<'a> Parser<'a> {
             } else {
                 p.pattern_clauses()?;
             }
-            Ok(true)
+            Ok(p.opts.break_table_functions)
         })
     }
 
     fn measures(&mut self) -> R {
         self.expect(MEASURES)?;
-        self.clause_items(1, Sep::Line, |p| {
+        self.clause_items(self.set_min(), Sep::Line, |p| {
             p.expr_in()?;
             p.sp_keys(&[AS])?;
             p.sp_name()
@@ -2671,7 +2772,7 @@ impl<'a> Parser<'a> {
         if self.is(SUBSET) {
             next(self);
             self.key();
-            self.clause_items(1, Sep::Line, |p| {
+            self.clause_items(self.set_min(), Sep::Line, |p| {
                 p.name()?;
                 p.sp();
                 p.expect_op("=")?;
@@ -2682,7 +2783,7 @@ impl<'a> Parser<'a> {
         if self.is(DEFINE) {
             next(self);
             self.key();
-            self.clause_items(1, Sep::Line, |p| {
+            self.clause_items(self.set_min(), Sep::Line, |p| {
                 p.name()?;
                 p.sp_keys(&[AS])?;
                 p.sp_expr()
@@ -2921,7 +3022,7 @@ impl<'a> Parser<'a> {
         self.branch()?;
         self.line();
         self.expect(SET)?;
-        self.clause_items(1, Sep::Line, Self::assignment)?;
+        self.clause_items(self.set_min(), Sep::Line, Self::assignment)?;
         self.optional_where()
     }
 
@@ -2973,7 +3074,7 @@ impl<'a> Parser<'a> {
                     self.push(Cmd::Hard);
                     self.key();
                     self.sp_keys(&[SET])?;
-                    self.clause_items(1, Sep::Line, Self::assignment)?;
+                    self.clause_items(self.set_min(), Sep::Line, Self::assignment)?;
                 }
                 _ => {
                     self.push(Cmd::Hard);
@@ -3007,7 +3108,7 @@ impl<'a> Parser<'a> {
 
     /// `(a = 1, b = 2)`
     fn properties(&mut self) -> R {
-        self.parens(false, |p| p.list(Sep::Line, Self::property).map(|_| true))
+        self.parens(false, |p| p.list(Sep::Line, Self::property).map(|_| p.opts.break_properties))
     }
 
     /// `WITH (..)` on its own line.
@@ -3153,7 +3254,7 @@ impl<'a> Parser<'a> {
                     .all(|t| matches!(t.kind, Kind::Word | Kind::Quoted) != p.is_op(t, ","));
                 let plain = names && p.tokens[first..p.pos].iter().filter(|t| t.kind != Kind::Op).count() * 2
                     == p.pos - first + 1;
-                Ok(!plain)
+                Ok(!plain && p.opts.break_columns)
             })?;
         }
         if self.is(COMMENT) {
@@ -3310,7 +3411,7 @@ impl<'a> Parser<'a> {
                     return self.principal();
                 }
                 self.sp_keys(&[PROPERTIES])?;
-                self.clause_items(1, Sep::Line, Self::property)?;
+                self.clause_items(self.set_min(), Sep::Line, Self::property)?;
                 Ok(())
             }
             EXECUTE => {
@@ -3551,24 +3652,29 @@ impl<'a> Parser<'a> {
     }
 
     fn function_specification(&mut self) -> R {
+        // Parts of a short function share a line if `break_functions` is off.
+        let brk = if self.opts.break_functions { Cmd::Hard } else { Cmd::Line };
+        let (indent, dedent) =
+            if self.opts.indent_functions { (Cmd::Indent, Cmd::Dedent) } else { (Cmd::Nop, Cmd::Nop) };
+        let all = self.open();
         self.expect(FUNCTION)?;
         self.sp_qualified_name()?;
         self.function_parameters()?;
-        self.push(Cmd::Indent);
-        self.push(Cmd::Hard);
+        self.push(indent);
+        self.push(brk);
         self.expect(RETURNS)?;
         self.sp();
         self.data_type()?;
         loop {
             match self.kw() {
                 LANGUAGE => {
-                    self.push(Cmd::Hard);
+                    self.push(brk);
                     self.key();
                     // The name of the language is an identifier.
                     self.sp_name()?;
                 }
                 NOT | DETERMINISTIC => {
-                    self.push(Cmd::Hard);
+                    self.push(brk);
                     if self.is(NOT) {
                         self.key();
                         self.sp();
@@ -3576,17 +3682,17 @@ impl<'a> Parser<'a> {
                     self.expect(DETERMINISTIC)?;
                 }
                 RETURNS => {
-                    self.push(Cmd::Hard);
+                    self.push(brk);
                     self.key();
                     self.sp_keys(&[NULL, ON, NULL, INPUT])?;
                 }
                 CALLED => {
-                    self.push(Cmd::Hard);
+                    self.push(brk);
                     self.key();
                     self.sp_keys(&[ON, NULL, INPUT])?;
                 }
                 SECURITY => {
-                    self.push(Cmd::Hard);
+                    self.push(brk);
                     self.key();
                     if !self.opt_any(&[DEFINER, INVOKER]) {
                         return Err("DEFINER");
@@ -3598,21 +3704,23 @@ impl<'a> Parser<'a> {
             }
         }
         if self.is(AS) {
-            self.push(Cmd::Hard);
+            self.push(brk);
             self.key();
             self.sp();
             if self.cur().kind != Kind::Dollar {
                 return Err("$$");
             }
             self.raw();
-            self.push(Cmd::Dedent);
+            self.push(dedent);
+            self.close(all, false);
             return Ok(());
         }
-        self.push(Cmd::Hard);
+        self.push(brk);
         let unit = self.claim();
         self.control_statement()?;
         self.keep(unit);
-        self.push(Cmd::Dedent);
+        self.push(dedent);
+        self.close(all, false);
         Ok(())
     }
 

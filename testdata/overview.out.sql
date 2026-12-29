@@ -71,7 +71,7 @@ VALUES
 
 CREATE TABLE IF NOT EXISTS hive.db.t (
     id BIGINT NOT NULL COMMENT 'pk',
-    r ROW(a INT, b VARCHAR(10)),
+    r ROW(a INTEGER, b VARCHAR(10)),
     m MAP(VARCHAR, ARRAY(DOUBLE)),
     ts TIMESTAMP(6) WITH TIME ZONE
 )
@@ -93,8 +93,8 @@ WHEN NOT MATCHED THEN
     VALUES (b.id, b.x);
 
 WITH
-    FUNCTION f(x INT)
-        RETURNS INT
+    FUNCTION f(x INTEGER)
+        RETURNS INTEGER
         RETURN x * 2,
     FUNCTION g(n BIGINT)
         RETURNS BIGINT
@@ -125,8 +125,8 @@ WHERE
     a = 1
     AND b = 2;
 
-CREATE FUNCTION p(x INT)
-    RETURNS INT
+CREATE FUNCTION p(x INTEGER)
+    RETURNS INTEGER
     LANGUAGE python
     WITH (
         handler = 'h'

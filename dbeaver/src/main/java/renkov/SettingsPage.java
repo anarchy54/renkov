@@ -18,6 +18,8 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Group;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Spinner;
+import org.eclipse.swt.widgets.TabFolder;
+import org.eclipse.swt.widgets.TabItem;
 import org.jkiss.dbeaver.model.preferences.DBPPreferenceStore;
 import org.jkiss.dbeaver.model.sql.registry.SQLFormatterDescriptor;
 import org.jkiss.dbeaver.ui.editors.sql.preferences.format.SQLFormatterConfigurator;
@@ -51,11 +53,26 @@ public class SettingsPage extends DialogPage implements SQLFormatterConfigurator
                 changed.run();
             }
         });
-        Composite values = row(group, 4);
-        Composite checks = row(group, 2);
-        for (Setting setting : Setting.ALL) {
-            Composite place = setting.kind == Setting.Kind.FLAG ? checks : values;
-            controls.put(setting, createControl(place, setting, listener));
+        // Tabs, because all of them at once would need a very tall window.
+        TabFolder tabs = new TabFolder(group, SWT.NONE);
+        tabs.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+        for (Setting.Section section : Setting.SECTIONS) {
+            Composite page = new Composite(tabs, SWT.NONE);
+            page.setLayout(new GridLayout(1, false));
+            TabItem tab = new TabItem(tabs, SWT.NONE);
+            tab.setText(KOREAN ? section.korean : section.english);
+            tab.setControl(page);
+            Composite values = null;
+            Composite checks = null;
+            for (Setting setting : section.settings) {
+                Composite place;
+                if (setting.kind == Setting.Kind.FLAG) {
+                    place = checks = checks == null ? row(page, 2) : checks;
+                } else {
+                    place = values = values == null ? row(page, 4) : values;
+                }
+                controls.put(setting, createControl(place, setting, listener));
+            }
         }
 
         status = new Label(group, SWT.WRAP);
@@ -80,7 +97,7 @@ public class SettingsPage extends DialogPage implements SQLFormatterConfigurator
         layout.marginHeight = 0;
         layout.horizontalSpacing = 12;
         row.setLayout(layout);
-        row.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false, 2, 1));
+        row.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false));
         return row;
     }
 
