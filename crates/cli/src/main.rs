@@ -26,6 +26,8 @@ Statements that cannot be parsed are left as they are and reported on stderr.
       --break-where true|false   always put the condition below WHERE and HAVING,
                                  default true
       --break-case true|false    always put CASE .. END on several lines, default true
+      --break-lists true|false   one value per line in lists like IN (1, 2) that do not
+                                 fit on one line, instead of filling lines, default true
       --add-as true|false        write AS in front of every alias, default true
   -V, --version
   -h, --help

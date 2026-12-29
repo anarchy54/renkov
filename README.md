@@ -60,8 +60,28 @@ FROM
 | `renkov.breakFrom` | `true` | 테이블이 하나여도 `FROM` 아래 줄에 씁니다 |
 | `renkov.breakWhere` | `true` | 조건이 짧아도 `WHERE`와 `HAVING` 아래 줄에 씁니다 |
 | `renkov.breakCase` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
+| `renkov.breakLists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 | `renkov.addAs` | `true` | `AS`가 생략된 별칭에 `AS`를 넣습니다 |
 | `renkov.showProblems` | `true` | 포맷하지 못한 문장 표시 |
+
+## 포맷하지 않을 부분 표시하기
+
+주석으로 표시한 부분은 원본 그대로 둡니다. VS Code와 DBeaver에서 똑같이 동작합니다.
+
+```sql
+-- renkov: ignore
+select a,b from t;   -- 이 문장 하나만 그대로 둡니다
+
+-- renkov: ignore-start
+select  1;           -- ignore-end가 나올 때까지 모두 그대로 둡니다
+select  2;
+-- renkov: ignore-end
+```
+
+- `/* renkov: ignore */`처럼 써도 되고, 뒤에 이유를 적어도 됩니다. 예: `-- renkov: ignore 손으로 정렬함`
+- 문장 단위로 동작합니다. 문장 중간에 쓰면 그 문장 전체를 그대로 둡니다.
+- `ignore-end`가 없으면 파일 끝까지 그대로 둡니다.
+- DBeaver에서 **Format active query only** 가 켜져 있으면 커서가 있는 쿼리만 포맷터로 전달되어 앞의 주석이 빠질 수 있습니다. 이때는 주석을 문장 안에 쓰거나 이 옵션을 끕니다.
 
 ## DBeaver
 

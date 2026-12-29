@@ -21,7 +21,7 @@ for seed in 1 2 3; do python3 mutate.py "$tmp/0" $seed > "$tmp/$seed"; done
 status=0
 for input in 0 1 2 3; do
   for options in "" "line-width=40 comma-style=leading" "keyword-case=lower indent-width=2" \
-    "break-select=false break-from=false break-where=false break-case=false add-as=false"; do
+    "break-select=false break-from=false break-where=false break-case=false break-lists=false add-as=false"; do
     # shellcheck disable=SC2086
     $batch "$tmp/$input" "$tmp/out" type-case=preserve function-case=preserve $options
     java -cp "$cp" Verify compare "$tmp/$input" "$tmp/out" || status=1

@@ -2,7 +2,7 @@
   "name": "renkov",
   "displayName": "renkov: Trino SQL Formatter",
   "description": "Fast formatter for Trino SQL: queries, DDL, DML, WITH FUNCTION, SQL routines, MATCH_RECOGNIZE and more",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "anarchy54",
   "private": true,
   "license": "UNLICENSED",
@@ -133,6 +133,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "%breakCase%"
+        },
+        "renkov.breakLists": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%breakLists%"
         },
         "renkov.addAs": {
           "type": "boolean",

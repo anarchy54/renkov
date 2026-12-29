@@ -4,7 +4,7 @@
 
   <groupId>renkov</groupId>
   <artifactId>renkov-dbeaver</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 
   <properties>
     <maven.compiler.release>11</maven.compiler.release>

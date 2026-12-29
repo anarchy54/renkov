@@ -787,8 +787,12 @@ impl<'a> Parser<'a> {
         self.parens(false, |p| p.list(sep, Self::expr_in).map(|_| false))
     }
 
-    /// Lists of plain literals are packed; everything else gets a line per item.
+    /// Lists that do not fit get a line per item, or are packed if they consist of
+    /// plain literals and `break_lists` is off.
     fn literal_sep(&self) -> Sep {
+        if self.opts.break_lists {
+            return Sep::Line;
+        }
         let close = self.cur().pair as usize;
         let literal = |t: &Token| {
             matches!(t.kind, Kind::Number | Kind::Str)

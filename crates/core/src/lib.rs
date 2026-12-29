@@ -5,6 +5,10 @@
 //! would not consist of the same tokens and comments. Formatting can therefore
 //! change white space and the case of keywords and add a missing `AS` in front of an
 //! alias, but never change the meaning.
+//!
+//! Comments can turn formatting off: `-- renkov: ignore` for the statement that it is
+//! in or in front of, `-- renkov: ignore-start` and `-- renkov: ignore-end` for all
+//! text in between.
 
 #[cfg(test)]
 mod tests;
@@ -15,7 +19,7 @@ mod parser;
 mod printer;
 
 use keywords::*;
-use lexer::{Kind, Lexed, Token};
+use lexer::{Comment, Kind, Lexed, Token};
 use printer::{Printer, Source};
 use std::ops::Range;
 
@@ -47,6 +51,9 @@ pub struct Options {
     /// `WHERE` and `HAVING`.
     pub break_where: bool,
     pub break_case: bool,
+    /// One value per line in lists like `IN (1, 2)` if they do not fit on one line;
+    /// otherwise as many as fit.
+    pub break_lists: bool,
     /// Write `AS` in front of every alias.
     pub add_as: bool,
 }
@@ -65,6 +72,7 @@ impl Default for Options {
             break_from: true,
             break_where: true,
             break_case: true,
+            break_lists: true,
             add_as: true,
         }
     }
@@ -103,6 +111,7 @@ impl Options {
             "break-from" => self.break_from = flag()?,
             "break-where" => self.break_where = flag()?,
             "break-case" => self.break_case = flag()?,
+            "break-lists" => self.break_lists = flag()?,
             "add-as" => self.add_as = flag()?,
             _ => return Err(format!("unknown option '{name}'")),
         }
@@ -151,6 +160,22 @@ pub fn format_bytes(text: &[u8], range: Option<Range<usize>>, opts: &Options) ->
     Formatter::new(text, &lexed, range, opts).run()
 }
 
+/// What a comment like `-- renkov: ignore` asks for. Text behind it is allowed.
+#[derive(Clone, Copy, PartialEq)]
+enum Directive {
+    Ignore,
+    Start,
+    End,
+}
+
+/// Text that is not touched: from an `ignore-start` comment through `ignore-end`.
+struct Region {
+    /// Index of the first comment.
+    comment: u32,
+    start: usize,
+    end: usize,
+}
+
 struct Formatter<'a> {
     text: &'a [u8],
     lexed: &'a Lexed,
@@ -177,6 +202,57 @@ impl<'a> Formatter<'a> {
         t.kind == Kind::Op && &self.text[t.start as usize..t.end as usize] == op
     }
 
+    fn directive(&self, c: &Comment) -> Option<Directive> {
+        let text = self.text[c.start as usize..c.end as usize].trim_ascii();
+        let text = match text.strip_prefix(b"--") {
+            Some(rest) => rest,
+            None => text.strip_prefix(b"/*")?.strip_suffix(b"*/")?,
+        };
+        let rest = text.trim_ascii().strip_prefix(b"renkov:")?.trim_ascii_start();
+        match rest.split(|b| b.is_ascii_whitespace()).next()? {
+            b"ignore" => Some(Directive::Ignore),
+            b"ignore-start" => Some(Directive::Start),
+            b"ignore-end" => Some(Directive::End),
+            _ => None,
+        }
+    }
+
+    /// All regions in order. One without an end reaches to the end of the text.
+    fn regions(&self) -> Vec<Region> {
+        let mut regions: Vec<Region> = Vec::new();
+        let mut open = false;
+        for (i, c) in self.lexed.comments.iter().enumerate() {
+            match self.directive(c) {
+                Some(Directive::Start) if !open => {
+                    open = true;
+                    regions.push(Region { comment: i as u32, start: c.start as usize, end: self.text.len() });
+                }
+                Some(Directive::End) if open => {
+                    open = false;
+                    regions.last_mut().unwrap().end = c.end as usize;
+                }
+                _ => {}
+            }
+        }
+        regions
+    }
+
+    /// Writes the comments up to the start of `region`, then all of the region.
+    fn write_region(&mut self, region: &Region, lead_from: u32, source_end: usize, force_blank: bool) {
+        if self.range.is_some() {
+            self.out.extend_from_slice(&self.text[source_end..region.end]);
+            return;
+        }
+        let eof = &self.lexed.tokens[self.lexed.tokens.len() - 1];
+        self.lead_comments(eof, lead_from..region.comment + 1, true, force_blank);
+        let c = &self.lexed.comments[region.comment as usize];
+        if !c.own && !c.line {
+            // The space that `lead_comments` writes; the text has its own.
+            self.out.pop();
+        }
+        self.out.extend_from_slice(&self.text[c.end as usize..region.end]);
+    }
+
     fn end_line(&mut self, blank: bool) {
         if self.out.is_empty() {
             return;
@@ -197,16 +273,30 @@ impl<'a> Formatter<'a> {
         let mut previous_multiline = false;
         // Where the previous statement (and its comments) end in the source.
         let mut source_end = 0;
-        // Comments before this index belong to previous statements.
+        // Comments before this index have been written.
         let mut taken = 0;
 
-        while tokens[pos].kind != Kind::Eof {
+        let regions = self.regions();
+        let mut regions = regions.iter().peekable();
+
+        loop {
             let first = &tokens[pos];
+            if let Some(region) = regions.next_if(|r| r.comment < first.lead.1) {
+                self.write_region(region, taken, source_end, previous_multiline);
+                pos += tokens[pos..].iter().take_while(|t| t.kind != Kind::Eof && (t.start as usize) < region.end).count();
+                taken = comments.partition_point(|c| (c.start as usize) < region.end) as u32;
+                source_end = region.end;
+                previous_multiline = true;
+                continue;
+            }
+            if first.kind == Kind::Eof {
+                break;
+            }
             // Statement text, without the comments in front of it.
             let start = self.out.len();
             parser.reset(pos);
             let parsed = self.parse_statement(&mut parser);
-            let next = match &parsed {
+            let mut next = match &parsed {
                 Ok(()) => parser.pos,
                 Err(_) => self.recover(pos),
             };
@@ -216,8 +306,18 @@ impl<'a> Formatter<'a> {
             if parsed.is_ok() {
                 taken = taken.max(parser.taken);
             }
-            let end = if taken > last.lead.1 { comments[taken as usize - 1].end } else { last.end } as usize;
-            let lead = first.lead.0.max(lead_from)..first.lead.1;
+            let mut end = if taken > last.lead.1 { comments[taken as usize - 1].end } else { last.end } as usize;
+            let lead = lead_from..first.lead.1;
+            let mut ignored =
+                comments[lead.start as usize..taken as usize].iter().any(|c| self.directive(c) == Some(Directive::Ignore));
+            // A region that starts inside of the statement.
+            while let Some(region) = regions.next_if(|r| r.start < end) {
+                ignored = true;
+                end = end.max(region.end);
+                next += tokens[next..].iter().take_while(|t| t.kind != Kind::Eof && (t.start as usize) < end).count();
+                taken = comments.partition_point(|c| (c.start as usize) < end) as u32;
+            }
+
             let lead_start = if lead.is_empty() { first.start } else { comments[lead.start as usize].start } as usize;
 
             if self.range.as_ref().is_some_and(|r| r.end <= lead_start || r.start >= end) {
@@ -231,6 +331,7 @@ impl<'a> Formatter<'a> {
             let mut body = Vec::new();
             let mut problem = None;
             match parsed {
+                _ if ignored => {}
                 Ok(()) => {
                     let added = parser.cmds.iter().filter(|c| **c == printer::Cmd::As).count();
                     printer.print(&parser.cmds, &src, self.opts, self.newline, &mut body);
@@ -255,7 +356,7 @@ impl<'a> Formatter<'a> {
                     problem = Some((found, self.describe(found, expected)));
                 }
             }
-            if problem.is_some() {
+            if ignored || problem.is_some() {
                 body.extend_from_slice(&self.text[first.start as usize..end]);
             }
 
@@ -280,7 +381,7 @@ impl<'a> Formatter<'a> {
         if self.range.is_some() {
             self.out.extend_from_slice(&self.text[source_end..]);
         } else {
-            self.lead_comments(eof, eof.lead.0.max(taken)..eof.lead.1, true, false);
+            self.lead_comments(eof, taken..eof.lead.1, true, false);
             // Keep a final line break, but do not add one: the text may be a selection.
             while self.out.last().is_some_and(|b| *b == b'\n' || *b == b'\r') {
                 self.out.pop();
@@ -357,7 +458,7 @@ impl<'a> Formatter<'a> {
                 self.end_line(c.blank_before || i == 0 && force_blank);
             }
             self.out.extend_from_slice(&self.text[c.start as usize..c.end as usize]);
-            own = c.own;
+            own = c.own || c.line;
             if !own {
                 self.out.push(b' ');
             }

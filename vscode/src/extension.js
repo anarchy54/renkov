@@ -41,6 +41,7 @@ function activate(context) {
         "break-from": config.get("breakFrom", true),
         "break-where": config.get("breakWhere", true),
         "break-case": config.get("breakCase", true),
+        "break-lists": config.get("breakLists", true),
         "add-as": config.get("addAs", true),
       },
       range && { start: document.offsetAt(range.start), end: document.offsetAt(range.end) },

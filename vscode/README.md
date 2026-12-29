@@ -5,6 +5,7 @@ Trino SQL 파일을 저장할 때 자동으로 포맷합니다. SELECT, DDL, DML
 - 설치만 하면 `.sql` 파일에 바로 적용됩니다.
 - 공백, 줄바꿈, 대소문자를 바꾸고 생략된 별칭의 `AS`를 넣습니다. SQL의 의미는 바꾸지 않습니다.
 - 문법에 맞지 않는 문장은 그대로 두고 편집기에 위치를 표시합니다.
+- `-- renkov: ignore` 주석 다음 문장, `-- renkov: ignore-start`와 `-- renkov: ignore-end` 사이는 포맷하지 않습니다.
 - 선택한 부분만 포맷할 수도 있습니다(선택 영역 서식).
 
 `renkov.`으로 시작하는 설정에서 줄 너비, 들여쓰기, 대소문자, 콤마 위치, `SELECT`·`FROM`·`WHERE`·`CASE`의 줄바꿈, `AS` 추가를 바꿀 수 있습니다. 저장 시 포맷을 끄려면 `"[sql]": { "editor.formatOnSave": false }`를 설정합니다.

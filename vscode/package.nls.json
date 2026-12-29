@@ -10,6 +10,7 @@
   "breakFrom": "Always put the tables below `FROM`, even if there is only one.",
   "breakWhere": "Always put the condition below `WHERE` and `HAVING`, even if it is short.",
   "breakCase": "Always put `CASE ... END` on several lines, even if it is short.",
+  "breakLists": "Put every value of lists such as `IN (...)` and `ARRAY[...]` on its own line if the list is longer than the line width. If off, lines are filled with as many values as fit.",
   "addAs": "Write `AS` in front of every alias that has none.",
   "showProblems": "Mark statements that were not formatted because they are not valid Trino SQL."
 }
