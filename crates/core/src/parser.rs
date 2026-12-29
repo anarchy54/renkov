@@ -960,7 +960,35 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `BETWEEN a AND b` goes to the next line if it does not fit, and `AND` to another
+    /// one if that is not enough.
+    fn between(&mut self) -> R {
+        let all = self.open_bare();
+        self.push(Cmd::Indent);
+        self.line();
+        let bounds = self.open_bare();
+        if self.is(NOT) {
+            self.key();
+            self.sp();
+        }
+        self.key();
+        self.opt_any(&[ASYMMETRIC, SYMMETRIC]);
+        self.sp();
+        self.value_expr()?;
+        self.line();
+        self.expect(AND)?;
+        self.sp();
+        self.value_expr()?;
+        self.close(bounds, false);
+        self.push(Cmd::Dedent);
+        self.close(all, false);
+        Ok(())
+    }
+
     fn predicate(&mut self) -> R {
+        if self.is(BETWEEN) || self.is(NOT) && self.is_at(1, BETWEEN) {
+            return self.between();
+        }
         let w = self.wrap();
         if self.comparison_ahead() {
             self.raw();
@@ -982,14 +1010,6 @@ impl<'a> Parser<'a> {
         let kw = self.kw();
         self.key();
         match kw {
-            BETWEEN => {
-                self.opt_any(&[ASYMMETRIC, SYMMETRIC]);
-                self.sp();
-                self.value_expr()?;
-                self.sp_keys(&[AND])?;
-                self.sp();
-                self.value_expr()?;
-            }
             IN => {
                 self.sp();
                 if self.op("(") && !self.is_query(0) {

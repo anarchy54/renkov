@@ -335,6 +335,20 @@ fn long_calls() {
 }
 
 #[test]
+fn long_between() {
+    let long = |sql: &str| with(sql, &[("line-width", "40")]);
+    assert_eq!(long("select a where dt between 1 and 2"), "SELECT\n    a\nWHERE\n    dt BETWEEN 1 AND 2");
+    assert_eq!(
+        long("select a where date_diff('day', created, sent) not between 1 and 2 and b"),
+        "SELECT\n    a\nWHERE\n    date_diff('day', created, sent)\n        NOT BETWEEN 1 AND 2\n    AND b"
+    );
+    assert_eq!(
+        long("select a where dt between date_format(a_day, '%Y') and '2026-12-28'"),
+        "SELECT\n    a\nWHERE\n    dt\n        BETWEEN date_format(a_day, '%Y')\n        AND '2026-12-28'"
+    );
+}
+
+#[test]
 fn view_with_wrong_properties() {
     // This did not come to an end once.
     let sql = "create view a with x as select 1";
