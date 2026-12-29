@@ -115,20 +115,39 @@ GROUP BY
     4, 5
 ```
 
+`AND`, `OR`로 이어지는 조건에도 씁니다. 첫 조건 바로 위 줄에 주석을 답니다.
+
+```sql
+SELECT
+    *
+FROM
+    orders
+WHERE
+    -- renkov: wrap 2
+    created_at >= DATE '2026-01-01' AND created_at < DATE '2026-02-01'
+    AND amount >= 1000              AND amount < 50000
+    AND (
+        -- renkov: wrap fill
+        region = 'KR' OR region = 'JP' OR region = 'US' OR region = 'DE'
+        OR region = 'FR'
+    )
+```
+
 | 주석 | 배치 |
 | --- | --- |
 | `-- renkov: wrap fill` | `lineWidth`까지 한 줄에 여러 개를 채웁니다. 남은 자리에 들어가지 않는 항목은 쪼개지 않고 통째로 다음 줄에 씁니다 |
 | `-- renkov: wrap 3` | 한 줄에 3개씩 열을 맞춥니다. 1이면 짧은 목록도 한 줄에 하나씩 씁니다 |
 | `-- renkov: wrap keep` | 직접 나눈 줄바꿈과 간격을 그대로 둡니다 |
 
-- 주석은 괄호나 `GROUP BY` 같은 키워드의 다음 줄에 혼자 있어야 하고, 그 목록 하나에만 적용됩니다.
+- 주석은 괄호나 `GROUP BY`, `WHERE` 같은 키워드의 다음 줄에 혼자 있어야 하고, 그 목록이나 조건 하나에만 적용됩니다.
 - 우선순위는 다음과 같습니다.
   1. `ignore`, `ignore-start`와 `ignore-end` 사이: 원본 그대로 두고 `wrap` 주석도 무시합니다.
   2. `wrap` 주석: 설정보다 우선합니다. `wrap 3`은 `lineWidth`를 넘더라도 한 줄에 3개씩 놓습니다.
   3. `breakLists` 설정: 켜져 있으면 `lineWidth`를 넘을 때 한 줄에 하나씩, 꺼져 있으면 `wrap fill`처럼 채웁니다.
-     함수 인자에서는 `breakArguments` 설정입니다.
+     함수 인자에서는 `breakArguments`, 조건에서는 `breakConditions`와 `breakWhen` 설정입니다.
 - 목록 안의 다른 목록에는 바깥쪽 주석이 적용되지 않습니다. 바깥쪽이 `wrap keep`이면 안쪽도 그대로 둡니다.
 - `IN (...)`, `ARRAY[...]`, `ROW(...)`, `(a, b)`, `VALUES`, `SELECT`, `GROUP BY`, `ORDER BY`, `PARTITION BY`, `SET`, `INSERT`의 컬럼 목록, 함수 인자에서 쓸 수 있습니다. 이름 붙은 인자(`a => 1`)와 JSON 함수, `DISTINCT`가 있는 집계 함수에서도 됩니다. 집계 함수 안의 `ORDER BY`는 인자 다음 줄에 따로 놓습니다.
+- 조건에서는 `WHERE`, `HAVING`, `ON`, `CASE`와 `MERGE`의 `WHEN`, `FILTER (WHERE ...)`, 함수의 `IF`·`WHILE`·`UNTIL`, 괄호로 묶은 조건에서 쓸 수 있습니다. 줄은 `AND`, `OR` 앞에서 나누고 `BETWEEN a AND b`는 조건 하나로 셉니다. `AND`와 `OR`가 섞여 있으면 `OR`로 나뉜 조건을 셉니다.
 - `CREATE TABLE`의 컬럼, `WITH (...)` 속성, 타입, 함수의 매개변수처럼 다른 곳에 있거나 `CAST`처럼 콤마 목록이 아니면 보통 주석으로 두고 배치를 바꾸지 않습니다.
 
 ## DBeaver

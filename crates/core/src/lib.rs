@@ -10,7 +10,7 @@
 //! Comments can turn formatting off: `-- renkov: ignore` for the statement, clause,
 //! column, condition and so on below it, `-- renkov: ignore-start` and
 //! `-- renkov: ignore-end` for all text in between. `-- renkov: wrap ..` above
-//! the first item sets the layout of a list or of the arguments of a call.
+//! the first item sets the layout of a list, of the arguments of a call or of conditions.
 
 #[cfg(test)]
 mod tests;

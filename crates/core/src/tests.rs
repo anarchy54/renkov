@@ -314,6 +314,39 @@ fn wrap_comments_in_calls() {
     assert_eq!(with(sql, &[("break-arguments", "true"), ("break-lists", "false")]), sql);
 }
 
+/// Chains of AND and OR can have a layout like lists.
+#[test]
+fn wrap_comments_in_conditions() {
+    let two = |level: usize| {
+        let indent = " ".repeat(4 * level);
+        format!("{indent}-- renkov: wrap 2\n{indent}a = 1       AND b BETWEEN 1 AND 2\n{indent}AND ccc = 3 AND d = 4\n{indent}AND e")
+    };
+    let (one, three) = (two(1), two(3));
+    let texts = [
+        format!("SELECT\n    a\nFROM\n    t\nWHERE\n{one}\nHAVING\n{one}"),
+        format!("SELECT\n    a\nFROM\n    t\n    JOIN u ON\n{}\n    JOIN v ON v.a = u.a", two(2)),
+        format!("SELECT\n    a\nFROM\n    t\nWHERE\n    x\n    OR (\n{}\n    )", two(2)),
+        format!("SELECT\n    CASE\n        WHEN\n{three}\n            THEN 1\n    END,\n    sum(a) FILTER (\n        WHERE\n{three}\n    )"),
+        "SELECT\n    a\nFROM\n    t\nWHERE\n    -- renkov: wrap fill\n    a = 1 AND b = 2 AND c = 3".to_owned(),
+        "SELECT\n    a\nFROM\n    t\nWHERE\n    -- renkov: wrap keep\n  a =   1 and b\n     and c".to_owned(),
+        // The operands of OR are counted, and AND in them is not.
+        "SELECT\n    a\nFROM\n    t\nWHERE\n    -- renkov: wrap 2\n    a AND b OR c AND d\n    OR e".to_owned(),
+        // A comment ends the line.
+        "SELECT\n    a\nFROM\n    t\nWHERE\n    -- renkov: wrap 2\n    a -- x\n    AND b AND c\n    -- y\n    AND d AND e".to_owned(),
+        // It belongs to the arguments here.
+        "SELECT\n    f(\n        -- renkov: wrap 2\n        a AND b AND c, d,\n        e\n    )".to_owned(),
+    ];
+    for sql in &texts {
+        assert_eq!(&fmt(sql), sql);
+    }
+    for sql in &texts[..4] {
+        let options = ["break-conditions", "break-when", "break-parentheses"].map(|o| (o, "false"));
+        assert_eq!(&with(sql, &options), sql);
+    }
+    let text = fmt(&format!("select a from t where\n-- renkov: wrap fill\n{}z", "a = 1 and b = 2 and ".repeat(9)));
+    assert!(text.lines().all(|l| l.len() <= 80) && text.lines().count() < 11, "{text}");
+}
+
 #[test]
 fn conditions_of_when_and_others() {
     let long = "status = 'paid' and amount > 10000 and region = 'KR' and shipped_at is not null";

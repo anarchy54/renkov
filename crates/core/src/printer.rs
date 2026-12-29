@@ -527,8 +527,8 @@ impl Printer {
                 Cmd::Item { end } => {
                     self.modes.push(broken);
                     let end = end as usize;
-                    // One more for the comma.
-                    let width = self.width[end] - self.width[i] + 1;
+                    let comma = matches!(cmds.get(end + 1), Some(Cmd::Tok(..)));
+                    let width = self.width[end] - self.width[i] + comma as u32;
                     broken = broken && (self.must_break(i, end) || out.indent_width(level) + width > max);
                     false
                 }

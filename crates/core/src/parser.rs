@@ -72,6 +72,8 @@ pub struct Parser<'a> {
     /// The next `SELECT`, `FROM` or `WHERE` is part of a subquery that stays on one line if
     /// it fits (`break_subqueries` is off): it breaks together with the parentheses.
     inline: bool,
+    /// The next chain has a layout of its own, so that its operands need `Item`s.
+    styled: bool,
 }
 
 const STATEMENT_START: &[Kw] = &[
@@ -97,6 +99,7 @@ impl<'a> Parser<'a> {
             overrun: false,
             nearest: false,
             inline: false,
+            styled: false,
         }
     }
 
@@ -750,11 +753,29 @@ impl<'a> Parser<'a> {
         let from = self.cmds.len();
         let n = self.list(Sep::Line, item)?;
         self.cmds.truncate(from);
+        self.push_source(comment);
+        Ok(n)
+    }
+
+    /// The source text from the line below `comment` to here.
+    fn push_source(&mut self, comment: u32) {
         let last = &self.tokens[self.pos - 1];
         self.push(Cmd::Raw(self.line_below(comment), last.end));
         self.taken = last.lead.1;
         self.write_trail(last.trail);
-        Ok(n)
+    }
+
+    /// Is there a comma in front of token `close` that is not in brackets?
+    fn comma_before(&self, close: usize) -> bool {
+        let mut i = self.pos;
+        while i < close {
+            let t = &self.tokens[i];
+            if self.is_op(t, ",") {
+                return true;
+            }
+            i = i.max(t.pair as usize) + 1;
+        }
+        false
     }
 
     /// `( item, item )`
@@ -910,7 +931,7 @@ impl<'a> Parser<'a> {
         let indent = self.push(Cmd::Nop);
         let brk = self.push(Cmd::Space);
         let own = self.own_comment() || self.line_comment_behind_previous();
-        let chain = self.expr()?;
+        let chain = self.condition()?;
         let force = chain.is_some() && self.opts.break_conditions;
         let must = own || force || self.block_comments();
         if force {
@@ -961,33 +982,139 @@ impl<'a> Parser<'a> {
     }
 
     fn or_expr(&mut self) -> R<Option<Chain>> {
-        self.chain(OR, |p| p.chain(AND, |p| p.not_expr().map(|_| None)))
+        let styled = std::mem::take(&mut self.styled);
+        self.chain(OR, styled, |p| p.chain(AND, styled, |p| p.not_expr().map(|_| None)))
     }
 
-    fn chain(&mut self, kw: Kw, operand: impl Fn(&mut Self) -> R<Option<Chain>>) -> R<Option<Chain>> {
+    /// If `styled` is set, every operand is between two `Nop`s, see `arrange`.
+    fn chain(&mut self, kw: Kw, styled: bool, operand: impl Fn(&mut Self) -> R<Option<Chain>>) -> R<Option<Chain>> {
         let t = self.cur();
         if t.lead.0 != t.lead.1 {
             self.write_lead(t.lead);
         }
         let group = self.push(Cmd::Nop);
+        let mark = |p: &mut Self| {
+            if styled {
+                p.push(Cmd::Nop);
+            }
+        };
+        mark(self);
         let first = operand(self)?;
         if !self.is(kw) {
             return Ok(first);
         }
+        mark(self);
         self.indent(first);
         let indent = self.push(Cmd::Nop);
         while self.is(kw) {
             self.line();
+            mark(self);
             // Only the next condition, even if it is part of a chain.
             self.condition = self.claim();
             self.key();
             self.sp();
             let c = operand(self)?;
             self.indent(c);
+            mark(self);
         }
         let dedent = self.push(Cmd::Nop);
         self.close(group, false);
         Ok(Some(Chain { group, indent, dedent }))
+    }
+
+    /// An expression that is a condition: a comment above it can set the layout of its
+    /// `AND` or `OR` chain, like that of a list.
+    fn condition(&mut self) -> R<Option<Chain>> {
+        match self.list_style() {
+            None => self.expr(),
+            Some((comment, style)) => self.styled_condition(comment, style),
+        }
+    }
+
+    #[inline(never)]
+    fn styled_condition(&mut self, comment: u32, style: ListStyle) -> R<Option<Chain>> {
+        self.write_lead((self.cur().lead.0, comment + 1));
+        let from = self.cmds.len();
+        self.styled = true;
+        let chain = self.expr()?;
+        if style == ListStyle::Keep {
+            let group = from;
+            self.cmds.truncate(from);
+            self.open_bare();
+            let indent = self.push(Cmd::Nop);
+            self.push_source(comment);
+            let dedent = self.push(Cmd::Nop);
+            self.close(group, false);
+            return Ok(Some(Chain { group, indent, dedent }));
+        }
+        if let Some(chain) = chain {
+            self.force(Some(chain));
+            match style {
+                ListStyle::Fill => self.arrange(chain, usize::MAX),
+                ListStyle::Columns(n) if n > 1 => self.arrange(chain, n),
+                _ => {}
+            }
+        }
+        Ok(chain)
+    }
+
+    /// Puts `columns` aligned operands of a chain on every line, or as many as fit.
+    fn arrange(&mut self, chain: Chain, columns: usize) {
+        let mut breaks = Vec::new();
+        let mut i = chain.indent + 1;
+        while i < chain.dedent {
+            match self.cmds[i] {
+                Cmd::Group { end, .. } => i = end as usize,
+                Cmd::Line => breaks.push(i),
+                _ => {}
+            }
+            i += 1;
+        }
+        if columns == usize::MAX {
+            breaks.into_iter().for_each(|i| self.cmds[i] = Cmd::Pack);
+            return;
+        }
+        // Start and end of the operands, which are `Nop`s.
+        let mut start = chain.group + 1;
+        let mut operands = Vec::new();
+        for i in &breaks {
+            let end = if operands.is_empty() { chain.indent } else { *i };
+            operands.push((start, end - 1));
+            start = i + 1;
+        }
+        operands.push((start, chain.dedent - 1));
+        // Column and number of the operands that others follow on the same line.
+        let mut cells = Vec::new();
+        let mut column = 0;
+        for (n, i) in breaks.iter().enumerate() {
+            // Comments in front of the next operand or behind this one end the line.
+            let next = self.cmds[operands[n + 1].0 + 1..].iter().find(|c| !matches!(c, Cmd::Nop));
+            let trail = self.cmds[operands[n].0..operands[n].1].iter().any(|c| matches!(c, Cmd::Trail(_)));
+            if trail || matches!(next, Some(Cmd::Own(_))) || column + 1 == columns {
+                self.cmds[*i] = Cmd::Hard;
+                column = 0;
+            } else {
+                self.cmds[*i] = Cmd::Pad(1);
+                cells.push((column, n));
+                column += 1;
+            }
+        }
+        let src = Source { text: self.text, tokens: self.tokens, comments: self.comments };
+        let width = |c: &(usize, usize)| flat_width(&self.cmds[operands[c.1].0..operands[c.1].1], &src);
+        // Nothing is aligned if an operand needs several lines.
+        if let Some(widths) = cells.iter().map(width).collect::<Option<Vec<u32>>>() {
+            let mut max = vec![0; columns.min(operands.len())];
+            for (cell, w) in cells.iter().zip(&widths) {
+                max[cell.0] = max[cell.0].max(*w);
+            }
+            for (cell, w) in cells.iter().zip(&widths) {
+                self.cmds[breaks[cell.1]] = Cmd::Pad(max[cell.0] - w + 1);
+            }
+        }
+        for (start, end) in operands {
+            self.cmds[start] = Cmd::Item { end: end as u32 };
+            self.cmds[end] = Cmd::GroupEnd;
+        }
     }
 
     /// The condition behind a keyword at the start of a group. If the group is broken, a
@@ -995,9 +1122,10 @@ impl<'a> Parser<'a> {
     fn condition_below(&mut self) -> R<bool> {
         let indent = self.push(Cmd::Nop);
         let brk = self.push(Cmd::Space);
-        let chain = self.expr()?;
+        let styled = self.list_style().is_some();
+        let chain = self.condition()?;
         let below = chain.is_some();
-        let Some(c) = chain.filter(|_| self.opts.break_when) else {
+        let Some(c) = chain.filter(|_| self.opts.break_when || styled) else {
             self.indent(chain);
             return Ok(below);
         };
@@ -1445,16 +1573,17 @@ impl<'a> Parser<'a> {
                     let mut soft = None;
                     self.parens(false, |p| {
                         let first = p.cmds.len() - 1;
-                        if p.list_style().is_some() {
+                        let styled = p.list_style().is_some();
+                        if styled && p.comma_before(close) {
                             return p.styled_list(sep, Self::expr_in).map(|_| false);
                         }
-                        let chain = p.expr()?;
+                        let chain = p.condition()?;
                         if p.op(",") {
                             p.indent(chain);
                             p.comma(sep);
                             p.list(sep, Self::expr_in)?;
                         } else if let Some(c) = chain {
-                            soft = Some(first);
+                            soft = Some(first).filter(|_| !styled);
                             // The chain breaks together with the parentheses.
                             let end = p.cmds.len() - 1;
                             p.cmds[c.group] = Cmd::Nop;
@@ -2601,7 +2730,7 @@ impl<'a> Parser<'a> {
         let own = self.own_comment();
         self.expect(ON)?;
         self.sp();
-        let chain = self.expr()?;
+        let chain = self.condition()?;
         let several = chain.is_some() && self.opts.break_conditions;
         if several {
             self.force(chain);
@@ -2619,7 +2748,7 @@ impl<'a> Parser<'a> {
         let g = self.open_bare();
         self.push(Cmd::Indent);
         self.line();
-        let chain = self.expr()?;
+        let chain = self.condition()?;
         let several = chain.is_some() && self.opts.break_conditions;
         if several {
             self.force(chain);
