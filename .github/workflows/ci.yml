@@ -25,6 +25,15 @@ jobs:
         working-directory: vscode
       - run: npm test
         working-directory: vscode
+      - name: Download VS Code
+        run: |
+          for i in 1 2 3; do
+            node -e 'require("@vscode/test-electron").downloadAndUnzipVSCode()' && exit
+            rm -rf .vscode-test
+            sleep 10
+          done
+          exit 1
+        working-directory: vscode
       - name: Test inside VS Code
         run: xvfb-run -a npm run test:vscode
         working-directory: vscode
