@@ -38,10 +38,10 @@ pub enum CommaStyle {
     Leading,
 }
 
-/// Where a line ends if `WHEN a THEN b` does not fit.
+/// Where a line ends if `WHEN a THEN b` or `JOIN a ON b` does not fit.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ThenStyle {
-    /// Behind `THEN`.
+pub enum BreakStyle {
+    /// Behind `THEN` or `ON`.
     Trailing,
     /// In front of it.
     Leading,
@@ -70,7 +70,7 @@ pub struct Options {
     /// Lay out subqueries like other queries. If off, simple ones stay on one line if they
     /// fit, whatever the options above say.
     pub break_subqueries: bool,
-    /// One row per line in `VALUES (1, 2), (3, 4)`.
+    /// Always put the rows below `VALUES`, one per line.
     pub break_values: bool,
     /// Always put the items of `GROUP BY` and `ORDER BY` below, one per line.
     pub break_group_by: bool,
@@ -81,10 +81,15 @@ pub struct Options {
     pub break_when: bool,
     /// Always break at `THEN` of `CASE` expressions, even if all fits on one line.
     pub break_then: bool,
-    pub then_style: ThenStyle,
+    pub then_style: BreakStyle,
+    pub on_style: BreakStyle,
+    /// Put the value below `RETURN` if it does not fit, not only what is in its parentheses.
+    pub break_return: bool,
+    /// Always put `DELETE` of `MERGE` below `THEN`, like `UPDATE` and `INSERT`.
+    pub break_merge: bool,
     /// Put conditions in parentheses that do not fit on lines of their own between them.
     pub break_parentheses: bool,
-    /// Always put `ON` below `JOIN`.
+    /// Always break at `ON`, even if all fits on one line.
     pub break_on: bool,
     /// One argument per line in calls that do not fit, without trying a line of all, and
     /// the same for the clauses of `OVER (..)`.
@@ -141,7 +146,10 @@ impl Default for Options {
             break_conditions: true,
             break_when: true,
             break_then: false,
-            then_style: ThenStyle::Trailing,
+            then_style: BreakStyle::Trailing,
+            on_style: BreakStyle::Trailing,
+            break_return: true,
+            break_merge: true,
             break_parentheses: true,
             break_on: false,
             break_arguments: false,
@@ -175,6 +183,11 @@ impl Options {
             Ok(n) if range.contains(&n) => Ok(n),
             _ => Err(bad()),
         };
+        let style = || match value {
+            "trailing" => Ok(BreakStyle::Trailing),
+            "leading" => Ok(BreakStyle::Leading),
+            _ => Err(bad()),
+        };
         let flag = || value.parse::<bool>().map_err(|_| bad());
         match name {
             "line-width" => self.line_width = number(20..1001)?,
@@ -202,13 +215,10 @@ impl Options {
             "break-conditions" => self.break_conditions = flag()?,
             "break-when" => self.break_when = flag()?,
             "break-then" => self.break_then = flag()?,
-            "then-style" => {
-                self.then_style = match value {
-                    "trailing" => ThenStyle::Trailing,
-                    "leading" => ThenStyle::Leading,
-                    _ => return Err(bad()),
-                }
-            }
+            "then-style" => self.then_style = style()?,
+            "on-style" => self.on_style = style()?,
+            "break-return" => self.break_return = flag()?,
+            "break-merge" => self.break_merge = flag()?,
             "break-parentheses" => self.break_parentheses = flag()?,
             "break-on" => self.break_on = flag()?,
             "break-arguments" => self.break_arguments = flag()?,

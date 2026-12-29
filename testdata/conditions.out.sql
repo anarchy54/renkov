@@ -18,8 +18,8 @@ SELECT
     END AS x
 FROM
     t
-    JOIN u
-        ON (t.a = u.a AND t.b = u.b)
+    JOIN u ON
+        (t.a = u.a AND t.b = u.b)
         OR t.c = u.c
 WHERE
     a = 1

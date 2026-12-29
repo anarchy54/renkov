@@ -19,8 +19,8 @@ WITH
             count(*) FILTER (WHERE x > 1) AS cnt
         FROM
             t
-            LEFT JOIN u
-                ON t.id = u.id
+            LEFT JOIN u ON
+                t.id = u.id
                 AND u.dt = DATE '2024-01-01'
         WHERE
             1 = 1
@@ -171,15 +171,33 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 
 ### 줄을 나누는 규칙
 
-기본 설정에서 줄바꿈은 세 가지로 나뉩니다. 괄호 안은 그 모양을 바꾸는 설정입니다.
+기본 설정의 모양은 네 가지 규칙으로 정해집니다.
 
-| 언제 나누나 | 대상 |
-| --- | --- |
-| **항상** (하나뿐이거나 짧아도) | `WITH`(`breakWith`), `SELECT`(`breakSelect`), `FROM`(`breakFrom`), `WHERE`와 `HAVING`(`breakWhere`), 서브쿼리(`breakSubqueries`), `CASE ... END`(`breakCase`), `SET`·`WITH SESSION`·`WINDOW`·`MEASURES`·`SUBSET`·`DEFINE`(`breakSet`), `CREATE TABLE`의 컬럼 정의(`breakColumns`), `WITH (...)` 속성(`breakProperties`), `MATCH_RECOGNIZE`·`PIVOT`·`JSON_TABLE`·`NEAREST`(`breakTableFunctions`), 함수 정의(`breakFunctions`) |
-| **2개 이상일 때** | `WHERE`·`HAVING`·`ON`에서 `AND`·`OR`로 이어지는 조건(`breakConditions`), `VALUES`의 행(`breakValues`) |
-| **줄 너비를 넘을 때만** | `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), `GROUP BY`·`ORDER BY`(`breakGroupBy`), 조건이 하나인 `JOIN ... ON`(`breakOn`), `CASE`의 `WHEN ... THEN ...`과 `ELSE`(`breakThen`, `thenStyle`), 여러 부분으로 된 `WHEN` 조건(`breakWhen`), 괄호로 묶은 조건(`breakParentheses`), 함수 호출과 `OVER (...)`·`FILTER (...)`(`breakArguments`), 별칭(`breakAlias`), 컬럼 정의 안의 `WITH (...)`, `CREATE TABLE t (a, b) AS`처럼 이름만 있는 목록, `BETWEEN`, 계산식, `GRANT` |
+**1. 절은 키워드에서 줄을 끝내고 내용을 한 단계 들여 씁니다.** 항목이 하나뿐이거나 짧아도 같습니다. 괄호 안은 그 모양을 바꾸는 설정입니다.
 
-`break...` 설정을 끄면 짧은 것은 한 줄에 두고 줄 너비를 넘을 때 나눕니다. `breakSelect`, `breakFrom`, `breakSet`은 꺼도 항목이 2개 이상이면 나눕니다. `breakWhen`, `breakParentheses`, `breakLists`, `breakArguments`, `breakAlias`는 줄 너비를 넘을 때 어떻게 나눌지를 정합니다.
+- 쿼리: `WITH`(`breakWith`), `SELECT`(`breakSelect`), `FROM`(`breakFrom`), `WHERE`와 `HAVING`(`breakWhere`), `VALUES`(`breakValues`)
+- DDL과 DML: `SET`·`WITH SESSION`·`WINDOW`·`MEASURES`·`SUBSET`·`DEFINE`(`breakSet`), `CREATE TABLE`의 컬럼 정의(`breakColumns`), `WITH (...)` 속성(`breakProperties`), `MERGE`의 `THEN`(`breakMerge`)
+- 괄호나 블록으로 된 것: 서브쿼리(`breakSubqueries`), `CASE ... END`(`breakCase`), `MATCH_RECOGNIZE`·`PIVOT`·`JSON_TABLE`·`NEAREST`(`breakTableFunctions`), 함수 정의(`breakFunctions`)
+- `WHERE`, `HAVING`, `ON`의 조건이 2개 이상이면 한 줄에 하나씩 씁니다(`breakConditions`).
+
+**2. 나머지는 줄 너비를 넘을 때만 나눕니다.** 나눌 때의 모양은 1번과 같습니다. 키워드에서 줄을 끝내고 내용을 아래에 들여 씁니다.
+
+- 절: `GROUP BY`와 `ORDER BY`(`breakGroupBy`), 조건이 하나인 `ON`(`breakOn`, `onStyle`), 함수의 `RETURN`(`breakReturn`), `SET SESSION`
+- `CASE`의 `THEN`과 `ELSE`(`breakThen`, `thenStyle`)
+- `WHEN`, `IF`, `FILTER` 등에서 `AND`, `OR`로 이어지는 조건(`breakWhen`)
+
+**3. 괄호는 줄 끝에서 열고, 연 줄과 같은 위치에서 닫습니다.** 그 사이의 내용은 한 단계 들여 쓰고, 뒤에 이어지는 `AS`, `THEN`, `ON`, `OVER`는 닫는 괄호와 같은 줄에 둡니다.
+
+- 함수 호출, `OVER (...)`, `FILTER (...)`(`breakArguments`), `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), 괄호로 묶은 조건(`breakParentheses`), 컬럼 정의 안의 `WITH (...)`, 이름만 있는 컬럼 목록
+- `DECIMAL(38, 0)` 같은 타입은 나누지 않습니다.
+
+**4. 식의 중간에서 나눌 때는 이어지는 말을 다음 줄 맨 앞에 들여 씁니다.**
+
+- `AND`, `OR`, `+`, `||`, `=` 같은 연산자, `BETWEEN`, `LIKE`
+- 별칭의 `AS`(`breakAlias`)
+- 긴 컬럼 정의의 `COMMENT`, 긴 `ALTER TABLE`·`COMMENT ON`·`GRANT`의 뒷부분
+
+`break...` 설정을 끄면 짧은 것은 한 줄에 두고 줄 너비를 넘을 때 나눕니다. `breakSelect`, `breakFrom`, `breakSet`은 꺼도 항목이 2개 이상이면 나눕니다. `breakWhen`, `breakParentheses`, `breakLists`, `breakArguments`, `breakAlias`, `breakReturn`은 줄 너비를 넘을 때 어떻게 나눌지를 정합니다.
 
 `INSERT INTO t` 다음의 쿼리, `UNION`, `LIMIT`, `MERGE`의 `WHEN`처럼 새 절이 시작하는 곳은 설정과 관계없이 줄을 바꿉니다.
 
@@ -227,12 +245,13 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `breakWith` | `break-with` | `true` | CTE와 함수를 `WITH` 아래 줄에 들여써서 씁니다. 끄면 첫 항목을 `WITH`와 같은 줄에서 시작합니다 |
 | `breakSelect` | `break-select` | `true` | 컬럼이 하나여도 `SELECT` 아래 줄에 씁니다 |
 | `breakFrom` | `break-from` | `true` | 테이블이 하나여도 `FROM` 아래 줄에 씁니다 |
-| `breakOn` | `break-on` | `false` | `ON`을 항상 `JOIN` 아래 줄에 씁니다. 끄면 한 줄에 들어가는 조건 하나는 `JOIN`과 같은 줄에 둡니다 |
+| `breakOn` | `break-on` | `false` | 짧아도 `ON`에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가는 조건 하나는 `JOIN`과 같은 줄에 둡니다 |
+| `onStyle` | `on-style` | `trailing` | 나뉘는 `JOIN ... ON 조건`을 `ON` 뒤(`trailing`) 또는 `ON` 앞(`leading`)에서 나눕니다. `trailing`은 조건을 모두 `ON` 아래 줄에 쓰고, `leading`은 `ON`과 첫 조건을 함께 `JOIN` 아래 줄에 씁니다. `MERGE`의 `ON`도 같습니다 |
 | `breakWhere` | `break-where` | `true` | 조건이 짧아도 `WHERE`와 `HAVING` 아래 줄에 씁니다 |
 | `breakConditions` | `break-conditions` | `true` | `WHERE`, `HAVING`, `ON`에서 `AND`, `OR`로 이어지는 조건을 짧아도 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
 | `breakGroupBy` | `break-group-by` | `false` | `GROUP BY`와 `ORDER BY`의 항목을 항상 아래 줄에 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
 | `breakSubqueries` | `break-subqueries` | `true` | 서브쿼리도 다른 쿼리와 똑같이 줄을 나눕니다. 끄면 컬럼 하나, 테이블 하나, 조건 하나 이하의 단순한 서브쿼리는 줄 너비 안에서 한 줄로 씁니다 |
-| `breakValues` | `break-values` | `true` | `VALUES`의 행이 2개 이상이면 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
+| `breakValues` | `break-values` | `true` | 행이 하나여도 `VALUES` 아래 줄에 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
 
 ### 식의 줄바꿈
 
@@ -245,7 +264,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `breakParentheses` | `break-parentheses` | `true` | 괄호로 묶은 `AND`, `OR` 조건이 줄 너비를 넘으면 괄호 안을 한 단계 들여써서 한 줄에 하나씩 씁니다. 끄면 첫 조건을 여는 괄호 뒤에, 닫는 괄호를 마지막 조건 뒤에 둡니다 |
 | `breakLists` | `break-lists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 | `breakArguments` | `break-arguments` | `false` | 줄 너비를 넘는 함수 호출은 바로 인자를 한 줄에 하나씩, `OVER (...)`는 절을 한 줄에 하나씩 나눕니다. 끄면 먼저 괄호 안의 한 줄에 모두 모아 봅니다 |
-| `breakAlias` | `break-alias` | `true` | 별칭이 줄 너비를 넘으면 별칭만 다음 줄로 내립니다. 끄면 별칭은 그대로 두고 앞의 식을 나눕니다 |
+| `breakAlias` | `break-alias` | `true` | 별칭이 줄 너비를 넘거나 앞의 식이 연산자에서 여러 줄로 나뉘면 `AS`를 다음 줄에 씁니다. 끄면 별칭은 항상 식 뒤에 두고, 넘치면 앞의 식을 나눕니다 |
 
 ### DDL, DML, 함수의 줄바꿈
 
@@ -256,6 +275,8 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `breakProperties` | `break-properties` | `true` | `WITH (...)` 속성이 하나여도 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
 | `breakTableFunctions` | `break-table-functions` | `true` | `MATCH_RECOGNIZE`, `PIVOT`, `JSON_TABLE`, `NEAREST`의 괄호 안을 짧아도 여러 줄로 나눕니다 |
 | `breakFunctions` | `break-functions` | `true` | 함수의 `RETURNS`, 속성, 구현부를 각각 다른 줄에 씁니다. 끄면 구현부가 `RETURN` 하나인 짧은 함수는 한 줄로 씁니다 |
+| `breakMerge` | `break-merge` | `true` | `MERGE`의 `DELETE`를 `UPDATE`, `INSERT`처럼 항상 `THEN` 아래 줄에 씁니다. 끄면 한 줄에 들어가는 `THEN DELETE`는 한 줄에 둡니다 |
+| `breakReturn` | `break-return` | `true` | 함수의 `RETURN` 값이 한 줄에 들어가지 않으면 `RETURN` 아래 줄에 들여 씁니다. 끄면 값을 `RETURN` 뒤에서 시작하고 괄호 안을 나눕니다 |
 | `indentFunctions` | `indent-functions` | `true` | 함수의 `RETURNS`, 속성, 구현부를 `FUNCTION`보다 한 단계 들여씁니다 |
 
 ### 편집기
@@ -343,8 +364,8 @@ SELECT
     a
 FROM
     t
-    JOIN u
-        ON t.a = u.a
+    JOIN u ON
+        t.a = u.a
         AND t.b = u.b
 WHERE
     a = 1
@@ -375,8 +396,43 @@ SELECT
     a
 FROM
     t
+    JOIN u ON
+        t.a = u.a;
+```
+
+**`onStyle: leading`**
+
+```sql
+-- 기본값
+SELECT
+    a
+FROM
+    t
+    JOIN u ON
+        t.a = u.a
+        AND t.b = u.b;
+
+-- onStyle: leading
+SELECT
+    a
+FROM
+    t
     JOIN u
-        ON t.a = u.a;
+        ON t.a = u.a
+        AND t.b = u.b;
+```
+
+**`breakValues: false`**
+
+```sql
+-- 기본값
+INSERT INTO t (a, b)
+VALUES
+    (1, 2);
+
+-- breakValues: false
+INSERT INTO t (a, b)
+VALUES (1, 2);
 ```
 
 **`breakGroupBy: true`**
@@ -583,6 +639,38 @@ CREATE FUNCTION f(x INTEGER)
 
 -- breakFunctions: false
 CREATE FUNCTION f(x INTEGER) RETURNS INTEGER RETURN x + 1;
+```
+
+**`breakMerge: false`**
+
+```sql
+-- 기본값
+MERGE INTO t
+USING u ON t.a = u.a
+WHEN MATCHED THEN
+    DELETE;
+
+-- breakMerge: false
+MERGE INTO t
+USING u ON t.a = u.a
+WHEN MATCHED THEN DELETE;
+```
+
+**`breakReturn: false`**
+
+```sql
+-- 기본값
+CREATE FUNCTION mask(phone VARCHAR)
+    RETURNS VARCHAR
+    RETURN
+        regexp_replace(phone, '([0-9]{3})-[0-9]{3,4}-([0-9]{4})', '$1-****-$2');
+
+-- breakReturn: false
+CREATE FUNCTION mask(phone VARCHAR)
+    RETURNS VARCHAR
+    RETURN regexp_replace(
+        phone, '([0-9]{3})-[0-9]{3,4}-([0-9]{4})', '$1-****-$2'
+    );
 ```
 
 **`indentFunctions: false`**

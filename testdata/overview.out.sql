@@ -19,8 +19,8 @@ WITH
             ) AS s
         FROM
             cat.sch.tbl AS t
-            LEFT JOIN other AS o
-                ON t.id = o.id
+            LEFT JOIN other AS o ON
+                t.id = o.id
                 AND o.dt = DATE '2024-01-01'
         WHERE
             1 = 1
@@ -83,14 +83,16 @@ WITH (
 
 MERGE INTO t AS a
 USING s AS b ON a.id = b.id
-WHEN MATCHED AND b.del THEN DELETE
+WHEN MATCHED AND b.del THEN
+    DELETE
 WHEN MATCHED THEN
     UPDATE SET
         x = b.x,
         y = b.y
 WHEN NOT MATCHED THEN
     INSERT (id, x)
-    VALUES (b.id, b.x);
+    VALUES
+        (b.id, b.x);
 
 WITH
     FUNCTION f(x INTEGER)

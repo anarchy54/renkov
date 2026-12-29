@@ -73,12 +73,13 @@ final class Setting {
             flag("break-with", true, "Always break after WITH", "WITH 뒤에서 항상 줄바꿈"),
             flag("break-select", true, "Always break after SELECT", "SELECT 뒤에서 항상 줄바꿈"),
             flag("break-from", true, "Always break after FROM", "FROM 뒤에서 항상 줄바꿈"),
-            flag("break-on", false, "Always break before ON", "ON 앞에서 항상 줄바꿈"),
+            flag("break-on", false, "Always break at ON", "ON에서 항상 줄바꿈"),
+            choice("on-style", List.of("trailing", "leading"), "trailing", "ON of long joins", "긴 조인의 ON 위치"),
             flag("break-where", true, "Always break after WHERE, HAVING", "WHERE, HAVING 뒤에서 항상 줄바꿈"),
             flag("break-conditions", true, "One condition per line (AND, OR)", "AND, OR 조건은 항상 한 줄에 하나씩"),
             flag("break-group-by", false, "Always break after GROUP BY, ORDER BY", "GROUP BY, ORDER BY 뒤에서 항상 줄바꿈"),
             flag("break-subqueries", true, "Break simple subqueries", "단순한 서브쿼리도 여러 줄로"),
-            flag("break-values", true, "One row of VALUES per line", "VALUES의 행은 한 줄에 하나씩")),
+            flag("break-values", true, "Always break after VALUES", "VALUES 뒤에서 항상 줄바꿈")),
         new Section("Expressions", "식",
             flag("break-case", true, "Always break CASE ... END", "CASE ... END 항상 여러 줄로"),
             flag("break-when", true, "Long conditions below WHEN, IF", "긴 조건은 WHEN, IF 아래 줄부터"),
@@ -94,6 +95,8 @@ final class Setting {
             flag("break-properties", true, "One property of WITH (...) per line", "WITH (...) 속성은 한 줄에 하나씩"),
             flag("break-table-functions", true, "Always break PIVOT, JSON_TABLE ...", "PIVOT, JSON_TABLE 등은 항상 여러 줄로"),
             flag("break-functions", true, "Always break functions", "함수 정의는 항상 여러 줄로"),
+            flag("break-merge", true, "Always break before DELETE of MERGE", "MERGE의 DELETE는 항상 다음 줄에"),
+            flag("break-return", true, "Long values below RETURN", "긴 값은 RETURN 아래 줄부터"),
             flag("indent-functions", true, "Indent what follows FUNCTION", "FUNCTION 아래를 들여쓰기")));
 
     static final List<Setting> ALL =

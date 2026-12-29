@@ -51,8 +51,10 @@ pub enum Cmd {
     Item { end: u32 },
     GroupEnd,
     /// Like `Pack` for the commands up to `end`, which are indented after a break. If they
-    /// end with `OVER (..)` or the like, `tail` is the parenthesis, else 0.
-    Wrap { end: u32, tail: u32 },
+    /// end with `OVER (..)` or the like, `tail` is the parenthesis, else 0. An `alias` also
+    /// breaks at the end of a broken expression without closing parenthesis, where it would
+    /// be hard to see. With `STAYS` as `tail` it breaks only there.
+    Wrap { end: u32, tail: u32, alias: bool },
     WrapEnd,
     /// Space, or a line break if the group closed just before was broken or if what is up to
     /// `end` does not fit on the rest of the line. What follows is indented, unless `below`
@@ -61,6 +63,9 @@ pub enum Cmd {
     Indent,
     Dedent,
 }
+
+/// See `Cmd::Wrap`.
+pub const STAYS: u32 = u32::MAX;
 
 /// What is written in place of a token: the usual name of a type or operator.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -188,6 +193,8 @@ struct Out<'o> {
     col: u32,
     /// Indentation level to write before the next text.
     bol: Option<u32>,
+    /// Indentation level of the current line and the offset of its text.
+    line: (u32, usize),
     newline: &'static [u8],
     opts: &'o Options,
 }
@@ -204,6 +211,7 @@ impl Out<'_> {
             } else {
                 self.buf.resize(self.buf.len() + self.indent_width(level) as usize, b' ');
             }
+            self.line = (level, self.buf.len());
         }
     }
 
@@ -222,6 +230,15 @@ impl Out<'_> {
         } else {
             self.col += text_width(s);
         }
+    }
+
+    /// Is this the last line of an expression from `level` that was broken in front of an
+    /// operator, and not one that ends with a parenthesis or `END` on a line of its own?
+    fn behind_operator(&self, level: u32) -> bool {
+        let text = &self.buf[self.line.1.min(self.buf.len())..];
+        let closing = matches!(text.first(), Some(b')' | b']'))
+            || text.len() >= 3 && text[..3].eq_ignore_ascii_case(b"end") && !text[3..].first().is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+        self.bol.is_none() && self.line.0 > level && !closing
     }
 
     fn space(&mut self) {
@@ -277,7 +294,7 @@ impl Printer {
                 Cmd::As => w += 2,
                 Cmd::Open { .. } => w += 1,
                 Cmd::Close { semicolon } => w += 1 + semicolon as u32,
-                Cmd::Space | Cmd::Follow { .. } => w += 1,
+                Cmd::Space | Cmd::Follow { .. } | Cmd::Wrap { tail: STAYS, .. } => w += 1,
                 Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } => {
                     w += 1;
                     last = i as u32;
@@ -301,7 +318,7 @@ impl Printer {
         // Ends of items, one for each open group.
         let mut ends = vec![next];
         for i in (0..n).rev() {
-            if matches!(
+            if !matches!(cmds[i], Cmd::Wrap { tail: STAYS, .. }) && matches!(
                 cmds[i],
                 Cmd::Line | Cmd::Soft | Cmd::Pack | Cmd::Wrap { .. } | Cmd::Hard | Cmd::Blank | Cmd::Own(_)
             ) {
@@ -367,7 +384,7 @@ impl Printer {
         self.pending.clear();
         let max = opts.line_width;
         let mut level = 0u32;
-        let mut out = Out { buf, col: 0, bol: Some(0), newline, opts };
+        let mut out = Out { buf, col: 0, bol: Some(0), line: (0, 0), newline, opts };
         // Whether the innermost group is broken.
         let mut broken = true;
         let mut last_broken = false;
@@ -507,13 +524,14 @@ impl Printer {
                     }
                     b
                 }
-                Cmd::Wrap { end, tail } => {
+                Cmd::Wrap { end, tail, alias } => {
                     let mut b = false;
                     if broken {
                         let end = end as usize;
                         let whole = self.span(i, end);
-                        if !self.pending.is_empty() {
+                        if !self.pending.is_empty() || alias && out.behind_operator(level) {
                             b = true;
+                        } else if tail == STAYS {
                         } else if self.must_break(i, end) {
                             b = out.col + self.span(i, i + 1) > max;
                         } else if out.col + whole > max {

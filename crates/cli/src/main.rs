@@ -21,6 +21,8 @@ Statements that cannot be parsed are left as they are and reported on stderr.
       --type-case CASE           upper (default), lower or preserve
       --function-case CASE       upper, lower (default) or preserve
       --comma-style STYLE        trailing (default) or leading
+      --on-style STYLE           break long joins after ON: trailing (default), or in
+                                 front of it: leading
       --then-style STYLE         break long branches of CASE after THEN: trailing
                                  (default), or in front of it: leading
 
@@ -29,7 +31,7 @@ These take true or false:
       --break-with              put CTEs and functions below WITH, default true
       --break-select            always put the columns below SELECT, default true
       --break-from              always put the tables below FROM, default true
-      --break-on                always put ON below JOIN, default false
+      --break-on                always break at ON, default false
       --break-where             always put the condition below WHERE and HAVING,
                                 default true
       --break-conditions        one condition of WHERE, HAVING and ON per line, even
@@ -38,7 +40,8 @@ These take true or false:
                                 default false
       --break-subqueries        break simple subqueries that fit on one line,
                                 default true
-      --break-values            one row of VALUES per line, default true
+      --break-values            always put the rows below VALUES, one per line,
+                                default true
       --break-case              always put CASE .. END on several lines, default
                                 true
       --break-when              put AND and OR conditions of WHEN, IF and so on that
@@ -62,6 +65,8 @@ These take true or false:
                                 NEAREST, default true
       --break-functions         put RETURNS, RETURN and so on of functions on lines
                                 of their own, default true
+      --break-merge             always put DELETE of MERGE below THEN, default true
+      --break-return            put values that do not fit below RETURN, default true
       --indent-functions        indent what follows FUNCTION, default true
       --full-type-names         write INTEGER, DOUBLE and ARRAY(..) for INT, DOUBLE
                                 PRECISION and ARRAY<..>, default true

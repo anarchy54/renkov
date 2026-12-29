@@ -32,7 +32,8 @@ test("settings have the same defaults everywhere", () => {
     f(a) as ${"long".repeat(18)} from t join u on a = b where a = 1 and b in (${"1, ".repeat(40)}1) group by 1 having a and b)
     , b as (select case when ${long} then 1 when a or b and c then 2 end from t where a != 1 and (${long}))
     select 1; values (1), (2); create table t (a int) with (a = 1); update t set a = 1 where a;
-    select a from t pivot (sum(a) for b in (1)); create function f() returns int return 1`;
+    select a from t pivot (sum(a) for b in (1)); create function f() returns int return 1; create function f() returns int return f(${long});
+    merge into t using u on a = b when matched then delete`;
   const options = {};
   let n = 0;
   for (const { title, properties } of JSON.parse(read("vscode/package.json")).contributes.configuration) {

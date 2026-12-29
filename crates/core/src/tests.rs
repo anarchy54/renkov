@@ -116,7 +116,14 @@ fn break_options() {
     on("select a from t order by a", "break-group-by", "ORDER BY\n    a");
     off("select a from t where a = 1 and b = 2", "break-conditions", "WHERE\n    a = 1 AND b = 2");
     off("select a from t join u on t.a = u.a and t.b = u.b", "break-conditions", "JOIN u ON t.a = u.a AND t.b = u.b");
-    on("select a from t join u on t.a = u.a", "break-on", "    JOIN u\n        ON t.a = u.a");
+    on("select a from t join u on t.a = u.a", "break-on", "    JOIN u ON\n        t.a = u.a");
+    check("select a from t join u on t.a = u.a and b", "on-style", "leading", "    JOIN u\n        ON t.a = u.a\n        AND b");
+    off("merge into t using u on a = b when matched then delete", "break-merge", "WHEN MATCHED THEN DELETE");
+    off(
+        &format!("create function f() returns int return g({})", "'aaaaaaaaaaaaaaaa', ".repeat(4) + "1"),
+        "break-return",
+        "    RETURN g(\n        'aa",
+    );
     let long = "max_by(orders_archive.customer_full_name, orders_archive.created_at_timestamp)";
     on(&format!("select {long} as last_customer"), "break-arguments", "name,\n        orders_archive.created");
     off(
@@ -722,4 +729,33 @@ fn nesting_is_limited() {
     let nested = |n: usize| format!("select {}1{}", "(".repeat(n), ")".repeat(n));
     assert_eq!(format(&nested(100), &plain()).problems.len(), 0);
     assert_eq!(format(&nested(100_000), &plain()).problems[0].message, "nested too deeply");
+}
+
+/// Rules that hold everywhere: types stay whole, long statements continue on the next line,
+/// and `AS` is not hidden at the end of a broken expression.
+#[test]
+fn consistent_continuations() {
+    let (name, text) = ("long_catalog_name.long_schema_name.long_table_name", format!("'{}'", "x".repeat(60)));
+    let check = |sql: String, expected: String| {
+        assert_eq!(fmt(&sql), expected);
+        assert_eq!(fmt(&expected), expected);
+    };
+    check(
+        format!("create table t (a decimal(38,0) not null comment {text} with (p = 1), b timestamp(3) comment 'x')"),
+        format!("CREATE TABLE t (\n    a DECIMAL(38, 0) NOT NULL\n        COMMENT {text}\n        WITH (p = 1),\n    b TIMESTAMP(3) COMMENT 'x'\n)"),
+    );
+    check(
+        format!("alter table {name} rename column long_column_name to other_name"),
+        format!("ALTER TABLE {name}\n    RENAME COLUMN long_column_name TO other_name"),
+    );
+    check(format!("comment on table {name} is {text}"), format!("COMMENT ON TABLE {name}\n    IS {text}"));
+    check(format!("set session long_property_name = {text}"), format!("SET SESSION\n    long_property_name = {text}"));
+    check(
+        format!("select a = {text} and b = 1000 x, cast(a = {text} or bcdefg as varchar(9)) y, a = f({text}, {text}) and b z"),
+        format!(
+            "SELECT\n    a = {text}\n        AND b = 1000\n        AS x,\n    cast(\n        a = {text}\n            OR bcdefg\n            \
+             AS VARCHAR(9)\n    ) AS y,\n    a = f(\n        {text},\n        {text}\n    )\n        AND b\n        AS z"
+        ),
+    );
+    check("values 1".into(), "VALUES\n    1".into());
 }

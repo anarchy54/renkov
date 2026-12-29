@@ -284,12 +284,11 @@ SELECT
     *
 FROM
     t1
-    JOIN t2
-        ON t1.customer_full_name_long_long
-            = t2.customer_full_name_long_long_long_
+    JOIN t2 ON
+        t1.customer_full_name_long_long = t2.customer_full_name_long_long_long_
     JOIN t3 ON t1.a = t3.a
-    JOIN t4
-        ON t1.customer_full_name_long_long_long_long
+    JOIN t4 ON
+        t1.customer_full_name_long_long_long_long
             = t4.customer_full_name_long_long_long_long_long;
 
 SELECT
@@ -299,8 +298,8 @@ FROM
     JOIN (
         SELECT
             1
-    ) AS u
-        ON t.a IN (
+    ) AS u ON
+        t.a IN (
             SELECT
                 1
         );
@@ -352,7 +351,8 @@ SELECT
         ORDER BY product_name ASC NULLS LAST
     ) AS all_the_products,
     sum(price) OVER (PARTITION BY customer_id)
-        / nullif(count(*) OVER (PARTITION BY region_code), 0) AS avg_price_xx,
+        / nullif(count(*) OVER (PARTITION BY region_code), 0)
+        AS avg_price_xx,
     100.0 * sum(price_in_local_currency)
         / sum(sum(price_in_local_currency)) OVER (
             PARTITION BY region

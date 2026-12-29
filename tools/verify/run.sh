@@ -20,11 +20,11 @@ for seed in 1 2 3; do python3 mutate.py "$tmp/0" $seed > "$tmp/$seed"; done
 
 # All options that are on by default turned off, and the other way round.
 off="add-as=false indent-functions=false standard-operators=false add-parentheses=false"
-for name in select from where case lists with subqueries values conditions when parentheses alias set columns properties \
+for name in select from where case lists with subqueries values conditions when parentheses alias return merge set columns properties \
   table-functions functions; do
   off="$off break-$name=false"
 done
-other="break-group-by=true break-on=true break-arguments=true break-subqueries=false break-then=true then-style=leading"
+other="break-group-by=true break-on=true break-arguments=true break-subqueries=false break-then=true then-style=leading on-style=leading"
 
 status=0
 for input in 0 1 2 3; do
