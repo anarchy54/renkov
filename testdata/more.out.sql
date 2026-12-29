@@ -181,8 +181,8 @@ SELECT
 FROM
     TABLE(
         exclude_columns(
-            input => TABLE(orders),
-            columns => DESCRIPTOR(clerk, comment)
+            input => TABLE(members),
+            columns => DESCRIPTOR(email, phone)
         )
     );
 

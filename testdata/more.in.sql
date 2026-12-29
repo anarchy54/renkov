@@ -11,7 +11,7 @@ select id from t where id in (100001,100002,100003,100004,100005,100006,100007,1
 select json_object('a' : 1, 'b' : x null on null), cast(row(1,'a') as row(x bigint, y varchar)), ts at time zone 'Asia/Seoul', interval '1' day, - -1, a||b||c, json_query(payload, 'strict $.items[*].name' returning varchar with conditional array wrapper keep quotes empty array on empty error on error) j,
 listagg(name, ',' on overflow truncate '...' with count) within group (order by name) filter (where name <> ''), map_filter(m, (k, v) -> v > 10 and k <> 'x'), reduce(arr, cast(row(0.0, 0) as row(sum double, count integer)), (s, x) -> cast(row(x + s.sum, s.count + 1) as row(sum double, count integer)), s -> if(s.count = 0, null, s.sum / s.count));
 SELECT * FROM json_table('[{"a":1}]', 'lax $[*]' columns (id for ordinality, a integer path 'lax $.a' default 0 on empty, nested path 'lax $.b[*]' columns (c varchar(10) path 'lax $'))) as jt;
-select * from table(exclude_columns(input => table(orders), columns => descriptor(clerk, comment)));
+select * from table(exclude_columns(input => table(members), columns => descriptor(email, phone)));
 select * from t for version as of 123 tablesample bernoulli (10) window w as (partition by a);
 alter table t execute optimize(file_size_threshold => '128MB') where dt = date '2024-01-01';
 create or replace view v security invoker as select 1; grant select, insert on table a.b to role analyst with grant option;

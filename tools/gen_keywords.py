@@ -14,7 +14,8 @@ non_reserved = set(re.findall(r"[A-Z_0-9]+", rule)) | {"SKIP"}
 assert non_reserved <= keywords, non_reserved - keywords
 keywords = sorted(keywords)
 
-print("//! Trino keywords. Generated from Trino's `SqlBase.g4` by tools/gen_keywords.py.\n")
+print("//! Trino keywords. Generated from Trino's `SqlBase.g4` by tools/gen_keywords.py.")
+print("//! The grammar is under the Apache License 2.0, see THIRD-PARTY-NOTICES.txt.\n")
 print("#![allow(dead_code)]\n")
 print("pub type Kw = u16;\n\n/// Not a keyword.\npub const NO_KW: Kw = 0;\n")
 for i, k in enumerate(keywords, 1):

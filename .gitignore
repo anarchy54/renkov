@@ -2,5 +2,8 @@ target
 node_modules
 *.vsix
 vscode/renkov.wasm
+vscode/CHANGELOG.md
+vscode/LICENSE
+vscode/THIRD-PARTY-NOTICES.txt
 /tools/verify/target
 dbeaver/target

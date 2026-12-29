@@ -1,4 +1,5 @@
 //! Trino keywords. Generated from Trino's `SqlBase.g4` by tools/gen_keywords.py.
+//! The grammar is under the Apache License 2.0, see THIRD-PARTY-NOTICES.txt.
 
 #![allow(dead_code)]
 

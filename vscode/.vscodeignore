@@ -3,6 +3,8 @@
 !package.nls*.json
 !README.md
 !CHANGELOG.md
+!LICENSE
+!THIRD-PARTY-NOTICES.txt
 !icon.png
 !renkov.wasm
 !src/*.js

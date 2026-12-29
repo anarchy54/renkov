@@ -862,3 +862,12 @@ fn consistent_continuations() {
     );
     check("values 1".into(), "VALUES\n    1".into());
 }
+
+/// A comment that moves can move others, so that formatting settles only after some rounds.
+#[test]
+fn moved_comments_settle() {
+    let off = [("break-parentheses", "false")];
+    let once = with("select ((b = 1 or -- k\nnot g\n-- k\n)) x", &off);
+    assert_eq!(once, "SELECT\n    (\n        (b = 1 OR NOT g) -- k\n        -- k\n    ) AS x");
+    assert_eq!(with(&once, &off), once);
+}

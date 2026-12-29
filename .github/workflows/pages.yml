@@ -1,0 +1,32 @@
+# Puts the DBeaver plugin of the latest release on https://anarchy54.github.io/renkov/,
+# the address for Help > Install New Software. The release job in ci.yml starts it.
+name: pages
+
+on:
+  workflow_dispatch:
+
+concurrency: pages
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gh release download --pattern renkov-dbeaver.zip
+          unzip -q renkov-dbeaver.zip -d dbeaver/site
+          chmod -R a+rX dbeaver/site
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dbeaver/site
+      - id: deploy
+        uses: actions/deploy-pages@v5

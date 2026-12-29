@@ -552,12 +552,15 @@ impl<'a> Formatter<'a> {
                     } else if self.settle && taken > first.lead.1 {
                         // A comment in an unusual place may have moved to a better one,
                         // which can change the layout. Formatting again settles that.
-                        let again = lexer::lex(&body);
-                        let mut f = Formatter::new(&body, &again, None, self.opts);
-                        f.newline = self.newline;
-                        f.settle = false;
-                        let (text, problems) = f.run();
-                        if problems.is_empty() {
+                        for _ in 0..4 {
+                            let again = lexer::lex(&body);
+                            let mut f = Formatter::new(&body, &again, None, self.opts);
+                            f.newline = self.newline;
+                            f.settle = false;
+                            let (text, problems) = f.run();
+                            if !problems.is_empty() || text == body {
+                                break;
+                            }
                             body = text;
                         }
                     }

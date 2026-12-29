@@ -1,5 +1,40 @@
 # renkov: Trino SQL Formatter
 
+Formats [Trino](https://trino.io) SQL when you save: queries, DDL, DML, `WITH FUNCTION`, SQL routines, `MATCH_RECOGNIZE`, `JSON_TABLE` and dbt templates. ([한국어](#한국어))
+
+```sql
+-- before
+select o.id, sum(case when status = 'paid' then amount else 0 end) paid from orders o join users u on o.user_id=u.id where dt >= date '2026-01-01' and u.country in ('KR','JP') group by 1;
+
+-- after
+SELECT
+    o.id,
+    sum(
+        CASE
+            WHEN status = 'paid' THEN amount
+            ELSE 0
+        END
+    ) AS paid
+FROM
+    orders AS o
+    JOIN users AS u ON o.user_id = u.id
+WHERE
+    dt >= DATE '2026-01-01'
+    AND u.country IN ('KR', 'JP')
+GROUP BY 1;
+```
+
+- **Works right after installation** for `.sql` and `.trino` files. To turn off formatting on save, set `"[sql]": { "editor.formatOnSave": false }`.
+- **Never changes what a query does.** It changes white space and letter case, adds a missing `AS` and `;`, and writes `INTEGER` for `INT` and `<>` for `!=`. Statements with a syntax error stay as they are and are marked in the editor.
+- **Every style choice is a setting**: line width, indentation, case, commas, and where each clause breaks. Search for `renkov` in the settings.
+- **Leave parts alone** with `-- renkov: ignore` above a statement, column or condition, or between `-- renkov: ignore-start` and `-- renkov: ignore-end`.
+- **Choose the layout of a list** with `-- renkov: wrap 3`, `wrap fill` or `wrap keep` above its first value.
+- **Small and local.** It is a WebAssembly module inside the extension. It needs no other program and sends nothing anywhere.
+
+[GitHub](https://github.com/anarchy54/renkov#readme) has the full list of settings and rules (in Korean) and a plugin for DBeaver. renkov is not an official Trino project.
+
+## 한국어
+
 Trino SQL 파일을 저장할 때 자동으로 포맷합니다. SELECT, DDL, DML, `WITH FUNCTION`, SQL 루틴, `MATCH_RECOGNIZE`, `JSON_TABLE`까지 Trino 문법을 지원합니다.
 
 - 설치만 하면 `.sql` 파일에 바로 적용됩니다.
@@ -10,3 +45,5 @@ Trino SQL 파일을 저장할 때 자동으로 포맷합니다. SELECT, DDL, DML
 - 선택한 부분만 포맷할 수도 있습니다(선택 영역 서식).
 
 `renkov.`으로 시작하는 설정에서 줄 너비, 들여쓰기, 대소문자, 콤마 위치, 타입 이름, 그리고 `SELECT`부터 `CREATE TABLE`, 함수 정의까지 줄을 나누는 방식을 하나씩 바꿀 수 있습니다. 저장 시 포맷을 끄려면 `"[sql]": { "editor.formatOnSave": false }`를 설정합니다.
+
+모든 설정과 줄을 나누는 규칙, DBeaver 플러그인은 [GitHub](https://github.com/anarchy54/renkov#readme)에 있습니다. Trino의 공식 프로젝트가 아닙니다.

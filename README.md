@@ -1,6 +1,8 @@
 # renkov
 
-Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다.
+A fast formatter for [Trino](https://trino.io) SQL: queries, DDL, DML, `WITH FUNCTION`, SQL routines, `MATCH_RECOGNIZE` and templates. It runs in VS Code (format on save), in DBeaver (a pure Java plugin) and on the command line, and every style choice is an option. The rest of this page is in Korean; the tables of [options](#설정) list the names and defaults.
+
+Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다. 버전마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
 - **Trino 문법 전체를 대상으로 합니다.** SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
 - **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자를 바꾸고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `INT` 같은 타입 이름을 `INTEGER`로, `!=`를 `<>`로 씁니다. 모두 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
@@ -37,8 +39,9 @@ FROM
 
 ## VS Code
 
-1. [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov.vsix`를 받습니다.
-2. 확장 화면의 `…` 메뉴에서 **VSIX에서 설치...** 를 선택합니다. 또는 `code --install-extension renkov.vsix`
+확장 화면에서 `renkov`를 검색해 설치합니다. [Marketplace 페이지](https://marketplace.visualstudio.com/items?itemName=anarchy54.renkov)에서 설치하거나 `code --install-extension anarchy54.renkov`를 실행해도 됩니다.
+
+Marketplace에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov.vsix`를 받고, 확장 화면의 `…` 메뉴에서 **VSIX에서 설치...** 를 선택합니다.
 
 설치하면 `.sql` 파일을 저장할 때 자동으로 포맷됩니다. 따로 설정할 것은 없습니다. 자동 포맷을 끄려면 설정에 다음을 넣습니다.
 
@@ -154,11 +157,13 @@ WHERE
 
 플러그인으로 설치합니다. exe나 DLL이 없는 순수 Java 플러그인입니다. DBeaver 26.3에서 설치와 동작을 확인했습니다.
 
-1. [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov-dbeaver.zip`을 받습니다. 압축은 풀지 않습니다.
-2. DBeaver 메뉴에서 **Help > Install New Software...** 를 열고 **Add... > Archive...** 로 zip을 고릅니다.
+1. DBeaver 메뉴에서 **Help > Install New Software...** 를 열고 **Add...** 를 누릅니다.
+2. Name에 `renkov`, Location에 `https://anarchy54.github.io/renkov/`를 넣고 **Add** 를 누릅니다. 이 주소에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 받은 `renkov-dbeaver.zip`을 압축을 풀지 않고 **Archive...** 로 고릅니다.
 3. `renkov`에 체크합니다. 회사 네트워크에서 외부 접속이 막혀 있으면 아래쪽 **Contact all update sites...** 의 체크를 끕니다.
-4. **Next**, **Finish** 를 차례로 누릅니다. 플러그인에 서명이 없으므로 신뢰할지 묻는 창이 나옵니다. **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다.
+4. **Next**, **Finish** 를 차례로 누릅니다. 주소를 신뢰할지 묻는 창(**Trust Authorities**)이 나오면 주소에 체크하고 **Trust Selected** 를 누릅니다. 플러그인에 서명이 없으므로 이어서 나오는 창에서도 **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다.
 5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** 에서 **Formatter** 를 `Renkov (trino)`로 바꿉니다. 커서가 있는 쿼리만이 아니라 스크립트 전체를 포맷하려면 **Format active query only** 의 체크를 끕니다.
+
+새 버전은 **Help > Installation Information** 의 **Installed Software** 탭에서 `renkov: Trino SQL Formatter`를 고르고 **Update...** 를 눌러 설치합니다. **Check for Updates** 는 DBeaver 자체만 확인합니다. zip으로 설치했다면 먼저 위 주소를 한 번 추가합니다.
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
@@ -880,3 +885,9 @@ tools/verify/run.sh path/to/trino
 ```
 
 새 Trino 버전의 키워드는 `python3 tools/gen_keywords.py path/to/SqlBase.g4 > crates/core/src/keywords.rs`로 반영합니다.
+
+## 라이선스
+
+[MIT](LICENSE) 라이선스입니다. 함께 배포하는 Chicory, Rust 표준 라이브러리와 Trino 문법에서 뽑은 키워드 목록의 라이선스는 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)에 있습니다. 실행 파일은 `renkov --licenses`로 모두 보여 줍니다.
+
+Trino의 공식 프로젝트가 아닙니다.

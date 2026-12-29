@@ -82,9 +82,13 @@ These take true or false:
                                 default true for files and false for stdin, which
                                 can be a part of a script
 
+      --licenses
   -V, --version
   -h, --help
 ";
+
+const LICENSES: &str =
+    concat!(include_str!("../../../LICENSE"), "\n", include_str!("../../../THIRD-PARTY-NOTICES.txt"));
 
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
@@ -107,6 +111,10 @@ fn parse_args() -> Result<Option<Args>, String> {
             "-q" | "--quiet" => a.quiet = true,
             "-h" | "--help" => {
                 print!("{HELP}");
+                return Ok(None);
+            }
+            "--licenses" => {
+                print!("{LICENSES}");
                 return Ok(None);
             }
             "-V" | "--version" => {

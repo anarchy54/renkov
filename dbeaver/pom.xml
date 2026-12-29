@@ -4,7 +4,14 @@
 
   <groupId>renkov</groupId>
   <artifactId>renkov-dbeaver</artifactId>
-  <version>0.7.2</version>
+  <version>0.7.3</version>
+
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://github.com/anarchy54/renkov/blob/main/LICENSE</url>
+    </license>
+  </licenses>
 
   <properties>
     <maven.compiler.release>11</maven.compiler.release>
@@ -45,6 +52,19 @@
 
   <build>
     <finalName>renkov-dbeaver</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>..</directory>
+        <includes>
+          <include>LICENSE</include>
+          <include>THIRD-PARTY-NOTICES.txt</include>
+        </includes>
+        <targetPath>META-INF</targetPath>
+      </resource>
+    </resources>
     <plugins>
       <!-- Translates the formatter from WebAssembly to JVM bytecode. -->
       <plugin>
@@ -106,6 +126,7 @@
                     <Bundle-SymbolicName>renkov.dbeaver;singleton:=true</Bundle-SymbolicName>
                     <Bundle-Version>${project.version}</Bundle-Version>
                     <Bundle-Vendor>anarchy54</Bundle-Vendor>
+                    <Bundle-License>MIT;link="https://github.com/anarchy54/renkov/blob/main/LICENSE"</Bundle-License>
                     <Bundle-RequiredExecutionEnvironment>JavaSE-11</Bundle-RequiredExecutionEnvironment>
                     <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
                     <!-- The optional ones are for the settings. -->
