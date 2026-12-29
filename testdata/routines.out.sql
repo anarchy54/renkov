@@ -11,7 +11,7 @@ BEGIN
     IF years > 1 THEN
         SET answer = answer || 's';
     END IF;
-    SET d = d - CAST(years AS INTEGER) * 365;
+    SET d = d - cast(years AS INTEGER) * 365;
     SET months = truncate(d / 30);
     IF months > 0 AND years > 0 THEN
         SET answer = answer || ' and ';

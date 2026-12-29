@@ -3,7 +3,8 @@
 //! Every statement is formatted on its own. A statement that cannot be parsed is
 //! left exactly as it was and reported, and so is a statement whose formatted text
 //! would not consist of the same tokens and comments. Formatting can therefore
-//! change white space and the case of keywords, but never the meaning.
+//! change white space and the case of keywords and add a missing `AS` in front of an
+//! alias, but never change the meaning.
 
 #[cfg(test)]
 mod tests;
@@ -40,6 +41,14 @@ pub struct Options {
     pub type_case: Case,
     pub function_case: Case,
     pub comma_style: CommaStyle,
+    /// Never leave these clauses on one line, even if they are short.
+    pub break_select: bool,
+    pub break_from: bool,
+    /// `WHERE` and `HAVING`.
+    pub break_where: bool,
+    pub break_case: bool,
+    /// Write `AS` in front of every alias.
+    pub add_as: bool,
 }
 
 impl Default for Options {
@@ -50,8 +59,13 @@ impl Default for Options {
             use_tabs: false,
             keyword_case: Case::Upper,
             type_case: Case::Upper,
-            function_case: Case::Preserve,
+            function_case: Case::Lower,
             comma_style: CommaStyle::Trailing,
+            break_select: true,
+            break_from: true,
+            break_where: true,
+            break_case: true,
+            add_as: true,
         }
     }
 }
@@ -70,16 +84,11 @@ impl Options {
             Ok(n) if range.contains(&n) => Ok(n),
             _ => Err(bad()),
         };
+        let flag = || value.parse::<bool>().map_err(|_| bad());
         match name {
             "line-width" => self.line_width = number(20..1001)?,
             "indent-width" => self.indent_width = number(1..17)?,
-            "use-tabs" => {
-                self.use_tabs = match value {
-                    "true" => true,
-                    "false" => false,
-                    _ => return Err(bad()),
-                }
-            }
+            "use-tabs" => self.use_tabs = flag()?,
             "keyword-case" => self.keyword_case = case()?,
             "type-case" => self.type_case = case()?,
             "function-case" => self.function_case = case()?,
@@ -90,6 +99,11 @@ impl Options {
                     _ => return Err(bad()),
                 }
             }
+            "break-select" => self.break_select = flag()?,
+            "break-from" => self.break_from = flag()?,
+            "break-where" => self.break_where = flag()?,
+            "break-case" => self.break_case = flag()?,
+            "add-as" => self.add_as = flag()?,
             _ => return Err(format!("unknown option '{name}'")),
         }
         Ok(())
@@ -218,8 +232,9 @@ impl<'a> Formatter<'a> {
             let mut problem = None;
             match parsed {
                 Ok(()) => {
+                    let added = parser.cmds.iter().filter(|c| **c == printer::Cmd::As).count();
                     printer.print(&parser.cmds, &src, self.opts, self.newline, &mut body);
-                    if !self.same_tokens(&body, pos, next, taken) {
+                    if !self.same_tokens(&body, pos, next, taken, added) {
                         body.clear();
                         problem = Some((pos, "cannot be formatted safely".to_owned()));
                     } else if self.settle && taken > first.lead.1 {
@@ -361,15 +376,24 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    /// Checks that `body` consists of the tokens `from..to` and their comments.
+    /// Checks that `body` consists of the tokens `from..to` and their comments, plus
+    /// `added` times the keyword `AS`.
     #[inline(never)]
-    fn same_tokens(&self, body: &[u8], from: usize, to: usize, comments_to: u32) -> bool {
+    fn same_tokens(&self, body: &[u8], from: usize, to: usize, comments_to: u32, added: usize) -> bool {
         let old = &self.lexed.tokens[from..to];
         let new = lexer::lex(body);
-        if new.tokens.len() != old.len() + 1 {
+        if new.tokens.len() != old.len() + added + 1 {
             return false;
         }
-        let same = old.iter().zip(&new.tokens).all(|(a, b)| {
+        let mut new_tokens = new.tokens.iter();
+        let same = old.iter().all(|a| {
+            let Some(mut b) = new_tokens.next() else { return false };
+            if b.kw == AS && a.kw != AS {
+                match new_tokens.next() {
+                    Some(next) => b = next,
+                    None => return false,
+                }
+            }
             let x = &self.text[a.start as usize..a.end as usize];
             let y = &body[b.start as usize..b.end as usize];
             a.kind == b.kind && if a.kind == Kind::Word { x.eq_ignore_ascii_case(y) } else { x == y }

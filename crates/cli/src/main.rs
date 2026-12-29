@@ -19,8 +19,14 @@ Statements that cannot be parsed are left as they are and reported on stderr.
       --use-tabs true|false      default false
       --keyword-case CASE        upper (default), lower or preserve
       --type-case CASE           upper (default), lower or preserve
-      --function-case CASE       upper, lower or preserve (default)
+      --function-case CASE       upper, lower (default) or preserve
       --comma-style STYLE        trailing (default) or leading
+      --break-select true|false  always put the columns below SELECT, default true
+      --break-from true|false    always put the tables below FROM, default true
+      --break-where true|false   always put the condition below WHERE and HAVING,
+                                 default true
+      --break-case true|false    always put CASE .. END on several lines, default true
+      --add-as true|false        write AS in front of every alias, default true
   -V, --version
   -h, --help
 ";

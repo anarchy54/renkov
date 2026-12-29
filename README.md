@@ -3,7 +3,7 @@
 Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다.
 
 - **Trino 문법 전체를 대상으로 합니다.** SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
-- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자만 바꿉니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
+- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자만 바꾸고, 별칭 앞에 생략된 `AS`를 넣습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
 - **틀린 SQL은 건드리지 않습니다.** 문법에 맞지 않는 문장만 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
 - **템플릿을 이해합니다.** `${var}`, `{{ ref('x') }}`, `{% if %}`, `:param`, `?`, DBeaver의 `@set`
 
@@ -15,18 +15,21 @@ with a as (select id, count(*) filter (where x>1) cnt from t left join u on t.id
 WITH a AS (
     SELECT
         id,
-        count(*) FILTER (WHERE x > 1) cnt
-    FROM t
-    LEFT JOIN u
-        ON t.id = u.id
-        AND u.dt = DATE '2024-01-01'
+        count(*) FILTER (WHERE x > 1) AS cnt
+    FROM
+        t
+        LEFT JOIN u
+            ON t.id = u.id
+            AND u.dt = DATE '2024-01-01'
     WHERE
         1 = 1
         AND (x = 1 OR y IN (1, 2, 3))
     GROUP BY 1
 )
-SELECT *
-FROM a;
+SELECT
+    *
+FROM
+    a;
 ```
 
 더 많은 예는 [`testdata`](testdata)의 `*.out.sql`에 있습니다.
@@ -51,8 +54,13 @@ FROM a;
 | `renkov.useTabs` | `false` | |
 | `renkov.keywordCase` | `upper` | `upper`, `lower`, `preserve` |
 | `renkov.typeCase` | `upper` | `upper`, `lower`, `preserve` |
-| `renkov.functionCase` | `preserve` | `upper`, `lower`, `preserve` |
+| `renkov.functionCase` | `lower` | `upper`, `lower`, `preserve` |
 | `renkov.commaStyle` | `trailing` | `trailing`, `leading` |
+| `renkov.breakSelect` | `true` | 컬럼이 하나여도 `SELECT` 아래 줄에 씁니다 |
+| `renkov.breakFrom` | `true` | 테이블이 하나여도 `FROM` 아래 줄에 씁니다 |
+| `renkov.breakWhere` | `true` | 조건이 짧아도 `WHERE`와 `HAVING` 아래 줄에 씁니다 |
+| `renkov.breakCase` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
+| `renkov.addAs` | `true` | `AS`가 생략된 별칭에 `AS`를 넣습니다 |
 | `renkov.showProblems` | `true` | 포맷하지 못한 문장 표시 |
 
 ## DBeaver
@@ -67,12 +75,13 @@ FROM a;
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
-옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 적습니다. 이름은 `renkov --help`에 나오는 것과 같습니다.
+옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 적습니다. 위 표의 VS Code 설정을 모두 쓸 수 있고(`showProblems` 제외), 이름은 `lineWidth`를 `line-width`로 바꾸는 식으로 적습니다.
 
 ```properties
 line-width=120
 keyword-case=lower
 comma-style=leading
+break-select=false
 ```
 
 ### 플러그인을 설치할 수 없을 때

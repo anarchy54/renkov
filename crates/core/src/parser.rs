@@ -1,7 +1,8 @@
 //! Recursive descent parser for Trino SQL that writes layout commands.
 //!
 //! There is no syntax tree: every function consumes tokens and emits them, with
-//! layout commands in between. Tokens can neither be lost nor invented that way.
+//! layout commands in between. Tokens can neither be lost nor invented that way,
+//! except for the `AS` in front of aliases, which is added if it is missing.
 //! The grammar follows `SqlBase.g4`, but is more lenient where that is harmless.
 
 use crate::keywords::*;
@@ -498,8 +499,8 @@ impl<'a> Parser<'a> {
     }
 
     /// The items behind a clause keyword: on the same line if they fit, otherwise
-    /// indented below it. `several` forces the second form for two or more items.
-    fn clause_items(&mut self, several: bool, sep: Sep, item: impl Fn(&mut Self) -> R) -> R<usize> {
+    /// indented below it. The second form is forced for `min_broken` or more items.
+    fn clause_items(&mut self, min_broken: usize, sep: Sep, item: impl Fn(&mut Self) -> R) -> R<usize> {
         let comment = self.line_comment_behind_previous();
         let g = self.open_bare();
         self.push(Cmd::Indent);
@@ -507,18 +508,18 @@ impl<'a> Parser<'a> {
         let n = self.list(sep, item)?;
         self.block_end();
         self.push(Cmd::Dedent);
-        self.close(g, comment || several && n > 1);
+        self.close(g, comment || n >= min_broken);
         Ok(n)
     }
 
-    /// `KW condition`, with every operand of a chain on its own line.
+    /// `KW condition` of `WHERE` or `HAVING`, with every operand of a chain on its own line.
     fn condition_clause(&mut self, kw: Kw) -> R<bool> {
         self.expect(kw)?;
         let indent = self.push(Cmd::Nop);
         let brk = self.push(Cmd::Space);
         let own = self.own_comment() || self.line_comment_behind_previous();
         let chain = self.expr()?;
-        let long = own || chain.is_some() || self.block_comments();
+        let long = self.opts.break_where || own || chain.is_some() || self.block_comments();
         if long {
             self.cmds[indent] = Cmd::Indent;
             self.cmds[brk] = Cmd::Hard;
@@ -831,7 +832,7 @@ impl<'a> Parser<'a> {
             }
             CASE => return self.case_expr(),
             CAST | TRY_CAST if paren => {
-                self.key();
+                self.tok(self.opts.function_case);
                 return self.parens(false, |p| {
                     p.expr_in()?;
                     let w = p.wrap();
@@ -876,7 +877,7 @@ impl<'a> Parser<'a> {
                 return self.parens(false, |p| p.list(Sep::Line, Self::aliased_expr).map(|_| false));
             }
             GROUPING if paren => {
-                self.key();
+                self.tok(self.opts.function_case);
                 return self.expr_list_in_parens();
             }
             RUNNING | FINAL if matches!(next.kind, Kind::Word | Kind::Quoted) && self.op_at(2, "(") => {
@@ -1044,7 +1045,7 @@ impl<'a> Parser<'a> {
         self.push(Cmd::Dedent);
         self.line();
         self.expect(END)?;
-        self.close(g, n > 1);
+        self.close(g, self.opts.break_case || n > 1);
         Ok(())
     }
 
@@ -1191,7 +1192,7 @@ impl<'a> Parser<'a> {
                 PASSING => {
                     self.line();
                     self.key();
-                    self.clause_items(false, Sep::Line, |p| {
+                    self.clause_items(usize::MAX, Sep::Line, |p| {
                         p.expr_in()?;
                         if p.is(FORMAT) {
                             p.sp_keys(&[FORMAT, JSON])?;
@@ -1387,14 +1388,14 @@ impl<'a> Parser<'a> {
     fn partition_by(&mut self) -> R {
         self.expect(PARTITION)?;
         self.sp_keys(&[BY])?;
-        self.clause_items(false, Sep::Line, Self::expr_in)?;
+        self.clause_items(usize::MAX, Sep::Line, Self::expr_in)?;
         Ok(())
     }
 
     fn order_by(&mut self) -> R {
         self.expect(ORDER)?;
         self.sp_keys(&[BY])?;
-        self.clause_items(false, Sep::Line, Self::sort_item)?;
+        self.clause_items(usize::MAX, Sep::Line, Self::sort_item)?;
         Ok(())
     }
 
@@ -1625,7 +1626,7 @@ impl<'a> Parser<'a> {
         let cte = |p: &Self| p.is_at(1, AS) || p.op_at(1, "(");
         if self.is(SESSION) && !cte(self) {
             self.sp_keys(&[SESSION])?;
-            self.clause_items(true, Sep::Line, Self::assignment)?;
+            self.clause_items(2, Sep::Line, Self::assignment)?;
             return Ok(());
         }
         if self.is(FUNCTION) && !cte(self) {
@@ -1663,7 +1664,7 @@ impl<'a> Parser<'a> {
             }
             VALUES => {
                 self.key();
-                let rows = top && self.op("(");
+                let rows = if top && self.op("(") { 2 } else { usize::MAX };
                 self.clause_items(rows, Sep::Line, Self::expr_in)?;
                 Ok(true)
             }
@@ -1688,7 +1689,8 @@ impl<'a> Parser<'a> {
             self.sp();
             self.key();
         }
-        let mut simple = self.clause_items(true, Sep::Line, Self::select_item)? == 1;
+        let min_broken = if self.opts.break_select { 1 } else { 2 };
+        let mut simple = self.clause_items(min_broken, Sep::Line, Self::select_item)? == 1;
         if self.is(FROM) {
             self.line();
             simple &= self.from_clause()?;
@@ -1711,7 +1713,7 @@ impl<'a> Parser<'a> {
             simple = false;
             self.line();
             self.key();
-            self.clause_items(true, Sep::Line, |p| {
+            self.clause_items(2, Sep::Line, |p| {
                 p.name()?;
                 p.sp_keys(&[AS])?;
                 p.sp();
@@ -1728,7 +1730,7 @@ impl<'a> Parser<'a> {
             self.sp();
             self.key();
         }
-        self.clause_items(false, Sep::Line, |p| {
+        self.clause_items(usize::MAX, Sep::Line, |p| {
             if p.any(&[ROLLUP, CUBE]) {
                 p.key();
                 p.sp();
@@ -1770,9 +1772,21 @@ impl<'a> Parser<'a> {
             return self.sp_name();
         }
         if self.alias_ahead() {
-            self.sp_name()?;
+            return self.name_with_as();
         }
         Ok(())
+    }
+
+    /// Writes ` name` for an alias without `AS`, and adds the `AS`.
+    fn name_with_as(&mut self) -> R {
+        self.sp();
+        // What a template stands for may be something else than a name.
+        if self.opts.add_as && !self.is_template() {
+            self.write_lead(self.cur().lead);
+            self.push(Cmd::As);
+            self.sp();
+        }
+        self.name()
     }
 
     /// Is the token an alias without `AS`? Many clause keywords are not reserved.
@@ -1816,7 +1830,7 @@ impl<'a> Parser<'a> {
             self.comma(Sep::Line);
             joins |= self.relation()?;
         }
-        if own || several {
+        if self.opts.break_from || own || several {
             self.cmds[indent] = Cmd::Indent;
             self.cmds[brk] = Cmd::Hard;
             self.block_end();
@@ -1886,8 +1900,11 @@ impl<'a> Parser<'a> {
 
     /// `[AS] name [(columns)]`
     fn alias(&mut self) -> R {
-        self.opt(&[AS]);
-        self.sp_name()?;
+        if self.opt(&[AS]) {
+            self.sp_name()?;
+        } else {
+            self.name_with_as()?;
+        }
         if self.op("(") {
             self.sp();
             self.names()?;
@@ -2156,7 +2173,7 @@ impl<'a> Parser<'a> {
 
     fn measures(&mut self) -> R {
         self.expect(MEASURES)?;
-        self.clause_items(true, Sep::Line, |p| {
+        self.clause_items(2, Sep::Line, |p| {
             p.expr_in()?;
             p.sp_keys(&[AS])?;
             p.sp_name()
@@ -2204,7 +2221,7 @@ impl<'a> Parser<'a> {
         if self.is(SUBSET) {
             next(self);
             self.key();
-            self.clause_items(true, Sep::Line, |p| {
+            self.clause_items(2, Sep::Line, |p| {
                 p.name()?;
                 p.sp();
                 p.expect_op("=")?;
@@ -2215,7 +2232,7 @@ impl<'a> Parser<'a> {
         if self.is(DEFINE) {
             next(self);
             self.key();
-            self.clause_items(true, Sep::Line, |p| {
+            self.clause_items(2, Sep::Line, |p| {
                 p.name()?;
                 p.sp_keys(&[AS])?;
                 p.sp_expr()
@@ -2407,7 +2424,7 @@ impl<'a> Parser<'a> {
                     let g = self.open_bare();
                     self.line();
                     self.key();
-                    self.clause_items(false, Sep::Line, Self::expr_in)?;
+                    self.clause_items(usize::MAX, Sep::Line, Self::expr_in)?;
                     self.close(g, false);
                 }
                 Ok(())
@@ -2454,7 +2471,7 @@ impl<'a> Parser<'a> {
         self.branch()?;
         self.line();
         self.expect(SET)?;
-        self.clause_items(true, Sep::Line, Self::assignment)?;
+        self.clause_items(2, Sep::Line, Self::assignment)?;
         self.optional_where()
     }
 
@@ -2463,9 +2480,10 @@ impl<'a> Parser<'a> {
         self.sp_keys(&[INTO])?;
         self.sp_qualified_name()?;
         self.branch()?;
-        if self.is(AS) || self.name_at(0) {
-            self.opt(&[AS]);
+        if self.opt(&[AS]) {
             self.sp_name()?;
+        } else if self.name_at(0) {
+            self.name_with_as()?;
         }
         self.line();
         self.expect(USING)?;
@@ -2503,7 +2521,7 @@ impl<'a> Parser<'a> {
                     self.push(Cmd::Hard);
                     self.key();
                     self.sp_keys(&[SET])?;
-                    self.clause_items(true, Sep::Line, Self::assignment)?;
+                    self.clause_items(2, Sep::Line, Self::assignment)?;
                 }
                 _ => {
                     self.push(Cmd::Hard);
@@ -2839,7 +2857,7 @@ impl<'a> Parser<'a> {
                     return self.principal();
                 }
                 self.sp_keys(&[PROPERTIES])?;
-                self.clause_items(true, Sep::Line, Self::property)?;
+                self.clause_items(2, Sep::Line, Self::property)?;
                 Ok(())
             }
             EXECUTE => {
@@ -2951,7 +2969,7 @@ impl<'a> Parser<'a> {
             }
             PATH => {
                 self.sp_keys(&[PATH])?;
-                self.clause_items(false, Sep::Line, Self::qualified_name)?;
+                self.clause_items(usize::MAX, Sep::Line, Self::qualified_name)?;
                 Ok(())
             }
             _ => {

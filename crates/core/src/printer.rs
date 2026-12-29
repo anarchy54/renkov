@@ -12,6 +12,8 @@ pub enum Cmd {
     Nop,
     /// Token text.
     Tok(u32, Case),
+    /// The keyword `AS`, which is not in the source.
+    As,
     /// A block comment inside a line.
     Inline(u32),
     /// A comment that is held back until the next line break.
@@ -173,6 +175,7 @@ impl Printer {
                     let c = &src.comments[k as usize];
                     w += text_width(&src.text[c.start as usize..c.end as usize]);
                 }
+                Cmd::As => w += 2,
                 Cmd::Space | Cmd::Follow => w += 1,
                 Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } => {
                     w += 1;
@@ -250,6 +253,15 @@ impl Printer {
         // Whether the innermost group is broken.
         let mut broken = true;
         let mut last_broken = false;
+        // `AS` that is added follows the first keyword if the case is preserved.
+        let lower = match opts.keyword_case {
+            Case::Upper => false,
+            Case::Lower => true,
+            Case::Preserve => {
+                let first = cmds.iter().find_map(|c| if let Cmd::Tok(k, _) = *c { Some(k) } else { None });
+                first.is_some_and(|k| src.text[src.tokens[k as usize].start as usize].is_ascii_lowercase())
+            }
+        };
 
         for (i, c) in cmds.iter().enumerate() {
             let brk = match *c {
@@ -257,6 +269,10 @@ impl Printer {
                 Cmd::Tok(k, case) => {
                     let t = &src.tokens[k as usize];
                     out.text(&src.text[t.start as usize..t.end as usize], case);
+                    false
+                }
+                Cmd::As => {
+                    out.text(b"AS", if lower { Case::Lower } else { Case::Upper });
                     false
                 }
                 Cmd::Inline(k) => {

@@ -3,11 +3,12 @@ SELECT
     b, -- 이름
     --     , c
     d
-FROM t a -- 메인
-LEFT JOIN u -- 서브
-    ON a.id = u.id -- 키
-    -- and a.x = u.x
-    AND a.y = u.y
+FROM
+    t AS a -- 메인
+    LEFT JOIN u -- 서브
+        ON a.id = u.id -- 키
+        -- and a.x = u.x
+        AND a.y = u.y
 WHERE
     1 = 1
     --  and a.dt = '20240101'
@@ -20,6 +21,9 @@ ORDER BY 1;
 
 /* 블록
    주석 */
-SELECT 1;
-SELECT 2;
+SELECT
+    1;
+
+SELECT
+    2;
 -- 끝

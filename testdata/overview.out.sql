@@ -3,8 +3,8 @@
 WITH a AS (
     SELECT
         id,
-        name n,
-        count(*) FILTER (WHERE x > 1) cnt,
+        name AS n,
+        count(*) FILTER (WHERE x > 1) AS cnt,
         sum(
             CASE
                 WHEN a = 1 AND b = 2 THEN 1
@@ -16,27 +16,39 @@ WITH a AS (
             ORDER BY ts DESC
             ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
         ) AS s
-    FROM cat.sch.tbl t
-    LEFT JOIN other o
-        ON t.id = o.id
-        AND o.dt = DATE '2024-01-01'
+    FROM
+        cat.sch.tbl AS t
+        LEFT JOIN other AS o
+            ON t.id = o.id
+            AND o.dt = DATE '2024-01-01'
     WHERE
         1 = 1
         AND (x = 1 OR y IN (1, 2, 3))
         AND z BETWEEN 1 AND 10 -- trailing
     GROUP BY 1, 2
-    HAVING count(*) > 1
+    HAVING
+        count(*) > 1
 ),
 b AS (
-    SELECT max(x)
-    FROM t
-    WHERE id IN (SELECT id FROM q WHERE v = 1)
+    SELECT
+        max(x)
+    FROM
+        t
+    WHERE
+        id IN (
+            SELECT
+                id
+            FROM
+                q
+            WHERE
+                v = 1
+        )
 )
 SELECT DISTINCT
     a.*,
     b.x AS "한글 별칭", -- the b column
     -- a.foo,
-    coalesce(a.name, 'none') || '-' || CAST(b.id AS VARCHAR(20)),
+    coalesce(a.name, 'none') || '-' || cast(b.id AS VARCHAR(20)),
     transform(arr, x -> x + 1),
     ARRAY[1, 2, 3][1],
     m['k'],
@@ -46,7 +58,8 @@ FROM
     a,
     b
     CROSS JOIN UNNEST(arr, arr2) WITH ORDINALITY AS u (e, f, o)
-WHERE a.id = b.id
+WHERE
+    a.id = b.id
 ORDER BY 1 DESC NULLS LAST
 LIMIT 10;
 
@@ -67,8 +80,8 @@ WITH (
     partitioning = ARRAY['day(ts)']
 );
 
-MERGE INTO t a
-USING s b ON a.id = b.id
+MERGE INTO t AS a
+USING s AS b ON a.id = b.id
 WHEN MATCHED AND b.del THEN DELETE
 WHEN MATCHED THEN
     UPDATE SET
@@ -102,7 +115,8 @@ SELECT
 
 UPDATE t
 SET a = 1
-WHERE b = 2;
+WHERE
+    b = 2;
 
 DELETE FROM t
 WHERE
@@ -118,17 +132,19 @@ def h(x):
     return x
 $$;
 
-SELECT *
-FROM t MATCH_RECOGNIZE (
-    PARTITION BY c
-    ORDER BY d
-    MEASURES
-        a.p AS sp,
-        last(down.p) AS bp
-    ONE ROW PER MATCH
-    AFTER MATCH SKIP PAST LAST ROW
-    PATTERN (strt down+ up+)
-    DEFINE
-        down AS down.p < prev(down.p),
-        up AS up.p > prev(up.p)
-);
+SELECT
+    *
+FROM
+    t MATCH_RECOGNIZE (
+        PARTITION BY c
+        ORDER BY d
+        MEASURES
+            a.p AS sp,
+            last(down.p) AS bp
+        ONE ROW PER MATCH
+        AFTER MATCH SKIP PAST LAST ROW
+        PATTERN (strt down+ up+)
+        DEFINE
+            down AS down.p < prev(down.p),
+            up AS up.p > prev(up.p)
+    );

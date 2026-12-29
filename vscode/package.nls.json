@@ -6,5 +6,10 @@
   "typeCase": "Case of data types such as `VARCHAR`.",
   "functionCase": "Case of function names such as `count`.",
   "commaStyle": "Whether broken lists have the comma at the end or at the start of a line.",
+  "breakSelect": "Always put the columns below `SELECT`, even if there is only one.",
+  "breakFrom": "Always put the tables below `FROM`, even if there is only one.",
+  "breakWhere": "Always put the condition below `WHERE` and `HAVING`, even if it is short.",
+  "breakCase": "Always put `CASE ... END` on several lines, even if it is short.",
+  "addAs": "Write `AS` in front of every alias that has none.",
   "showProblems": "Mark statements that were not formatted because they are not valid Trino SQL."
 }

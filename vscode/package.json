@@ -2,7 +2,7 @@
   "name": "renkov",
   "displayName": "renkov: Trino SQL Formatter",
   "description": "Fast formatter for Trino SQL: queries, DDL, DML, WITH FUNCTION, SQL routines, MATCH_RECOGNIZE and more",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "anarchy54",
   "private": true,
   "license": "UNLICENSED",
@@ -102,7 +102,7 @@
             "lower",
             "preserve"
           ],
-          "default": "preserve",
+          "default": "lower",
           "markdownDescription": "%functionCase%"
         },
         "renkov.commaStyle": {
@@ -113,6 +113,31 @@
           ],
           "default": "trailing",
           "markdownDescription": "%commaStyle%"
+        },
+        "renkov.breakSelect": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%breakSelect%"
+        },
+        "renkov.breakFrom": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%breakFrom%"
+        },
+        "renkov.breakWhere": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%breakWhere%"
+        },
+        "renkov.breakCase": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%breakCase%"
+        },
+        "renkov.addAs": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%addAs%"
         },
         "renkov.showProblems": {
           "type": "boolean",

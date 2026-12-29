@@ -32,7 +32,7 @@ exports.run = async () => {
 
   // VS Code itself runs nothing on save, no matter which formatter is installed, until
   // its window is completely up. That can take a few seconds on a busy machine.
-  const formatted = "SELECT\n    a,\n    b\nFROM t\nWHERE\n    x = 1\n    AND y = 2;\n";
+  const formatted = "SELECT\n    a,\n    b\nFROM\n    t\nWHERE\n    x = 1\n    AND y = 2;\n";
   const start = Date.now();
   do {
     assert.ok(Date.now() - start < 30000, "saving does not format");
@@ -52,17 +52,21 @@ exports.run = async () => {
   const broken = await open("b.sql", "select  1;\nselect a from ;\n");
   await type(broken, " ");
   await broken.save();
-  assert.equal(broken.getText(), "SELECT 1;\nselect a from ;\n");
+  assert.equal(broken.getText(), "SELECT\n    1;\n\nselect a from ;\n");
   await sleep(200);
   const [diagnostic] = vscode.languages.getDiagnostics(broken.uri);
   assert.equal(diagnostic.source, "renkov");
-  assert.equal(diagnostic.range.start.line, 1);
+  assert.equal(diagnostic.range.start.line, 3);
 
   // Settings are used.
   await vscode.workspace.getConfiguration("renkov").update("keywordCase", "lower", vscode.ConfigurationTarget.Workspace);
   await type(document, " ");
   await document.save();
   assert.ok(document.getText().startsWith("select\n"));
+  await vscode.workspace.getConfiguration("renkov").update("breakFrom", false, vscode.ConfigurationTarget.Workspace);
+  await type(document, " ");
+  await document.save();
+  assert.ok(document.getText().includes("\nfrom t\n"));
 
   // Range formatting.
   const range = await open("c.sql", "select  1;\nselect  2;\n");

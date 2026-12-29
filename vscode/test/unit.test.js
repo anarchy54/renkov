@@ -14,16 +14,16 @@ before(async () => {
 });
 
 test("formats and passes options on", () => {
-  assert.equal(renkov.format("select a,b from t", {}).text, "SELECT\n    a,\n    b\nFROM t");
+  assert.equal(renkov.format("select a,b from t", {}).text, "SELECT\n    a,\n    b\nFROM\n    t");
   assert.equal(
     renkov.format("SELECT a,b FROM t", { "keyword-case": "lower", "indent-width": 2, "comma-style": "leading" }).text,
-    "select\n  a\n  , b\nfrom t",
+    "select\n  a\n  , b\nfrom\n  t",
   );
 });
 
 test("reports problems with offsets in the formatted text", () => {
   const { text, problems } = renkov.format("select '한글😀';select 1 from;", {});
-  assert.equal(text, "SELECT '한글😀';\nselect 1 from;");
+  assert.equal(text, "SELECT\n    '한글😀';\n\nselect 1 from;");
   assert.equal(problems.length, 1);
   assert.equal(problems[0].start, text.lastIndexOf(";"));
   assert.match(problems[0].message, /unexpected ';'/);
@@ -32,7 +32,7 @@ test("reports problems with offsets in the formatted text", () => {
 test("formats only statements in the range", () => {
   const sql = "select '한' ;\nselect  2;\nselect  3;";
   const start = sql.indexOf("2");
-  assert.equal(renkov.format(sql, {}, { start, end: start + 1 }).text, "select '한' ;\nSELECT 2;\nselect  3;");
+  assert.equal(renkov.format(sql, {}, { start, end: start + 1 }).text, "select '한' ;\nSELECT\n    2;\nselect  3;");
 });
 
 test("survives large and deeply nested input", () => {
@@ -40,7 +40,7 @@ test("survives large and deeply nested input", () => {
   assert.equal(renkov.format(large, {}).problems.length, 0);
   assert.equal(renkov.format(`select ${"(".repeat(290)}1${")".repeat(290)}`, {}).problems.length, 1);
   assert.equal(renkov.format(`select ${"(".repeat(140)}1${")".repeat(140)}`, {}).problems.length, 0);
-  assert.equal(renkov.format("select 1", {}).text, "SELECT 1");
+  assert.equal(renkov.format("select 1", {}).text, "SELECT\n    1");
 });
 
 test("difference finds the smallest edit", () => {
