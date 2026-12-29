@@ -18,6 +18,10 @@ pub enum Cmd {
     Last(u32, Case, Sub),
     /// The keyword `AS`, which is not in the source.
     As,
+    /// A parenthesis that is not in the source, with the index of its `Close`.
+    Open { end: u32 },
+    /// Is there a semicolon behind it that is not in the source either?
+    Close { semicolon: bool },
     /// A block comment inside a line.
     Inline(u32),
     /// A comment that is held back until the next line break.
@@ -52,13 +56,14 @@ pub enum Cmd {
     WrapEnd,
     /// Like `Wrap`, but breaks if the group closed just before was broken, or if what is up
     /// to `end` could be on one line, but not on this one. It stays behind a parenthesis
-    /// that is closed at the start of the line, like in `) THEN 1`.
-    Follow { end: u32 },
+    /// that is closed at the start of the line, like in `) THEN 1`. If `below` is set and
+    /// the group was broken, it is not indented.
+    Follow { end: u32, below: bool },
     Indent,
     Dedent,
 }
 
-/// What is written in place of a token: the usual name of a type.
+/// What is written in place of a token: the usual name of a type or operator.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Sub {
     /// The token itself.
@@ -71,6 +76,8 @@ pub enum Sub {
     Open,
     /// `>` in `ARRAY<..>`
     Close,
+    /// `!=`
+    NotEqual,
 }
 
 impl Sub {
@@ -83,6 +90,7 @@ impl Sub {
             Sub::Empty => b"",
             Sub::Open => b"(",
             Sub::Close => b")",
+            Sub::NotEqual => b"<>",
         }
     }
 }
@@ -103,6 +111,8 @@ pub fn flat_width(cmds: &[Cmd], src: &Source) -> Option<u32> {
                 text_width(&src.text[c.start as usize..c.end as usize])
             }
             Cmd::As => 2,
+            Cmd::Open { .. } => 1,
+            Cmd::Close { semicolon } => 1 + semicolon as u32,
             Cmd::Pad(n) => n,
             Cmd::Space | Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } | Cmd::Follow { .. } => 1,
             Cmd::Hard | Cmd::Blank | Cmd::Own(_) | Cmd::Trail(_) | Cmd::Raw(..) | Cmd::Group { force: true, .. } => {
@@ -274,6 +284,8 @@ impl Printer {
                 }
                 Cmd::Pad(n) => w += n,
                 Cmd::As => w += 2,
+                Cmd::Open { .. } => w += 1,
+                Cmd::Close { semicolon } => w += 1 + semicolon as u32,
                 Cmd::Space | Cmd::Follow { .. } => w += 1,
                 Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } => {
                     w += 1;
@@ -304,11 +316,11 @@ impl Printer {
             ) {
                 next = i as u32;
             }
-            self.next_break[i] = next;
-            // Inside of a broken group, `Follow` behind it is a line break.
+            // `Follow` is a line break if the group in front of it is broken.
             if cmds[i] == Cmd::GroupEnd && matches!(cmds.get(i + 1), Some(Cmd::Follow { .. })) {
                 next = i as u32;
             }
+            self.next_break[i] = next;
             match cmds[i] {
                 Cmd::GroupEnd => ends.push(i as u32),
                 Cmd::Group { .. } | Cmd::Item { .. } if ends.len() > 1 => {
@@ -399,6 +411,14 @@ impl Printer {
                     out.text(b"AS", if lower { Case::Lower } else { Case::Upper });
                     false
                 }
+                Cmd::Open { .. } => {
+                    out.text(b"(", Case::Preserve);
+                    false
+                }
+                Cmd::Close { semicolon } => {
+                    out.text(if semicolon { b");" } else { b")" }, Case::Preserve);
+                    false
+                }
                 Cmd::Inline(k) => {
                     let c = &src.comments[k as usize];
                     out.text(&src.text[c.start as usize..c.end as usize], Case::Preserve);
@@ -479,17 +499,21 @@ impl Printer {
                     broken = self.modes.pop().unwrap_or(true);
                     false
                 }
-                Cmd::Follow { end } => {
+                Cmd::Follow { end, below } => {
                     let end = end as usize;
+                    let below = below && last_broken;
                     let b = broken
                         && (!self.pending.is_empty()
+                            || below
+                            || opts.break_then
                             || !out.behind_closing(level)
                                 && (last_broken
+                                    || out.col + self.span(i, i + 1) > max
                                     || !self.must_break(i, end) && out.col + self.span(i, end) > max));
-                    self.wraps.push(b);
-                    if b {
+                    self.wraps.push(b && !below);
+                    if b && !below {
                         level += 1;
-                    } else {
+                    } else if !b {
                         out.space();
                     }
                     b

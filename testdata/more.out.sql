@@ -43,10 +43,11 @@ SELECT
     ) AS paid_ratio,
     sum(a) / sum(b) AS r,
     CASE
-        WHEN a.very_long_column_name = 'some value'
-            AND b.another_long_column_name IN ('x', 'y', 'z')
+        WHEN
+            a.very_long_column_name = 'some value'
+                AND b.another_long_column_name IN ('x', 'y', 'z')
             OR c.flag IS TRUE
-            THEN 'first'
+        THEN 'first'
         WHEN x THEN (
             CASE
                 WHEN y THEN 1
@@ -331,7 +332,8 @@ SELECT
         PARTITION BY customer_id ORDER BY created_at DESC
     ) AS running_paid,
     sum(amount) FILTER (
-        WHERE status = 'paid'
+        WHERE
+            status = 'paid'
             AND refunded_at IS NULL
             AND shipping_region_code = 'KR'
     ) OVER (PARTITION BY customer_id ORDER BY created_at DESC) AS running_paid,

@@ -4,12 +4,13 @@
 //! left exactly as it was and reported, and so is a statement whose formatted text
 //! would not consist of the same tokens and comments. Formatting can therefore
 //! change white space and the case of keywords, add a missing `AS` in front of an
-//! alias or semicolon behind a statement and write `INT` as `INTEGER`, but never change
-//! the meaning.
+//! alias, semicolon behind a statement or parentheses around `AND` next to `OR` and write
+//! `INT` as `INTEGER`, but never change the meaning.
 //!
 //! Comments can turn formatting off: `-- renkov: ignore` for the statement, clause,
 //! column, condition and so on below it, `-- renkov: ignore-start` and
-//! `-- renkov: ignore-end` for all text in between. `-- renkov: list ..` above the first item sets the layout of a list.
+//! `-- renkov: ignore-end` for all text in between. `-- renkov: wrap ..` above
+//! the first item sets the layout of a list or of the arguments of a call.
 
 #[cfg(test)]
 mod tests;
@@ -66,6 +67,13 @@ pub struct Options {
     pub break_group_by: bool,
     /// Every condition of `WHERE`, `HAVING` and `ON` on its own line.
     pub break_conditions: bool,
+    /// Put conditions with `AND` or `OR` that do not fit below `WHEN`, `IF` and so on, and
+    /// `THEN` below them, instead of indenting both.
+    pub break_when: bool,
+    /// Always put `THEN` on a line below `WHEN`.
+    pub break_then: bool,
+    /// Put conditions in parentheses that do not fit on lines of their own between them.
+    pub break_parentheses: bool,
     /// Always put `ON` below `JOIN`.
     pub break_on: bool,
     /// One argument per line in calls that do not fit, without trying a line of all, and
@@ -89,8 +97,13 @@ pub struct Options {
     /// Write the usual names of types: `INTEGER`, `DOUBLE` and `ARRAY(..)` for `INT`,
     /// `DOUBLE PRECISION` and `ARRAY<..>`.
     pub full_type_names: bool,
+    /// Write `<>` for `!=`, which is not in the SQL standard.
+    pub standard_operators: bool,
     /// Write `AS` in front of every alias.
     pub add_as: bool,
+    /// Write `a OR b AND c` as `a OR (b AND c)`. Texts with Jinja blocks (`{% %}`) are left
+    /// alone, because one could start or end between the parentheses.
+    pub add_parentheses: bool,
     /// Write a semicolon behind statements without one. Texts with Jinja templates, as
     /// used by dbt, are left alone, because it does not belong there.
     pub add_semicolon: bool,
@@ -116,6 +129,9 @@ impl Default for Options {
             break_values: true,
             break_group_by: false,
             break_conditions: true,
+            break_when: true,
+            break_then: false,
+            break_parentheses: true,
             break_on: false,
             break_arguments: false,
             break_alias: true,
@@ -126,7 +142,9 @@ impl Default for Options {
             break_functions: true,
             indent_functions: true,
             full_type_names: true,
+            standard_operators: true,
             add_as: true,
+            add_parentheses: true,
             add_semicolon: true,
         }
     }
@@ -171,6 +189,9 @@ impl Options {
             "break-values" => self.break_values = flag()?,
             "break-group-by" => self.break_group_by = flag()?,
             "break-conditions" => self.break_conditions = flag()?,
+            "break-when" => self.break_when = flag()?,
+            "break-then" => self.break_then = flag()?,
+            "break-parentheses" => self.break_parentheses = flag()?,
             "break-on" => self.break_on = flag()?,
             "break-arguments" => self.break_arguments = flag()?,
             "break-alias" => self.break_alias = flag()?,
@@ -181,6 +202,8 @@ impl Options {
             "break-functions" => self.break_functions = flag()?,
             "indent-functions" => self.indent_functions = flag()?,
             "full-type-names" => self.full_type_names = flag()?,
+            "standard-operators" => self.standard_operators = flag()?,
+            "add-parentheses" => self.add_parentheses = flag()?,
             "add-as" => self.add_as = flag()?,
             "add-semicolon" => self.add_semicolon = flag()?,
             _ => return Err(format!("unknown option '{name}'")),
@@ -239,7 +262,7 @@ enum Directive {
     List(ListStyle),
 }
 
-/// The layout of a list with a comment like `-- renkov: list 3` above its first item.
+/// The layout of a list with a comment like `-- renkov: wrap 3` above its first item.
 #[derive(Clone, Copy, PartialEq)]
 enum ListStyle {
     /// As many items per line as fit.
@@ -268,7 +291,7 @@ impl Directive {
             b"ignore" => Some(Directive::Ignore),
             b"ignore-start" => Some(Directive::Start),
             b"ignore-end" => Some(Directive::End),
-            b"list" => Some(Directive::List(match words.next()? {
+            b"wrap" => Some(Directive::List(match words.next()? {
                 b"fill" => ListStyle::Fill,
                 b"keep" => ListStyle::Keep,
                 n => match std::str::from_utf8(n).ok()?.parse() {
@@ -377,6 +400,8 @@ impl<'a> Formatter<'a> {
         let src = Source { text: self.text, tokens, comments };
         let mut printer = Printer::default();
         let mut parser = parser::Parser::new(self.text, tokens, comments, self.opts);
+        let blocks = self.text.windows(2).any(|w| w == b"{%");
+        parser.add_parentheses &= !blocks;
         let mut pos = 0;
         let mut previous_multiline = false;
         // Where the previous statement (and its comments) end in the source.
@@ -386,7 +411,7 @@ impl<'a> Formatter<'a> {
         // The previous statement is complete, so that `pos` is surely the start of another.
         let mut complete = true;
 
-        let add_semicolon = self.opts.add_semicolon && self.settle && !self.text.windows(2).any(|w| w == b"{{" || w == b"{%");
+        let add_semicolon = self.opts.add_semicolon && self.settle && !blocks && !self.text.windows(2).any(|w| w == b"{{");
         let regions = self.regions();
         let mut regions = regions.iter().peekable();
 
@@ -627,13 +652,26 @@ impl<'a> Formatter<'a> {
     }
 
     /// Checks that `body` consists of the tokens `from..to` and their comments, except for
-    /// what `cmds` add (`AS` and a semicolon) or write in another way (types).
+    /// what `cmds` add (`AS`, parentheses and a semicolon) or write in another way (types).
     #[inline(never)]
     fn same_tokens(&self, body: &[u8], from: usize, to: usize, comments_to: u32, cmds: &[Cmd]) -> bool {
         let (mut added, mut removed) = (0, 0);
         let mut semicolon = false;
         let mut subs: Vec<(usize, Sub)> = Vec::new();
+        // Added parentheses, with the index of the token behind them.
+        let mut parens: Vec<(usize, &[u8])> = Vec::new();
+        let mut next = from;
         for c in cmds {
+            match *c {
+                Cmd::Tok(k, _) | Cmd::Sub(k, ..) | Cmd::Last(k, ..) => next = k as usize + 1,
+                Cmd::Raw(_, end) => next = self.lexed.tokens.partition_point(|t| t.start < end),
+                Cmd::Open { .. } => parens.push((next - from, b"(")),
+                Cmd::Close { semicolon: s } => {
+                    semicolon |= s;
+                    parens.push((next - from, b")"));
+                }
+                _ => {}
+            }
             match *c {
                 Cmd::As => added += 1,
                 Cmd::Sub(k, _, sub) | Cmd::Last(k, _, sub) => {
@@ -646,14 +684,22 @@ impl<'a> Formatter<'a> {
                 _ => {}
             }
         }
+        added += parens.len();
         let mut subs = subs.into_iter().peekable();
+        let mut parens = parens.into_iter().peekable();
         let old = &self.lexed.tokens[from..to];
         let new = lexer::lex(body);
         if new.tokens.len() + removed != old.len() + added + semicolon as usize + 1 {
             return false;
         }
         let mut new_tokens = new.tokens.iter();
+        let is = |t: Option<&Token>, text: &[u8]| t.is_some_and(|t| &body[t.start as usize..t.end as usize] == text);
         let same = old.iter().enumerate().all(|(i, a)| {
+            while let Some((_, paren)) = parens.next_if(|p| p.0 == i) {
+                if !is(new_tokens.next(), paren) {
+                    return false;
+                }
+            }
             let sub = subs.next_if(|s| s.0 == i).map_or(Sub::No, |s| s.1);
             if sub == Sub::Empty {
                 return a.kw == PRECISION;
@@ -669,7 +715,11 @@ impl<'a> Formatter<'a> {
             let y = &body[b.start as usize..b.end as usize];
             a.kind == b.kind && if a.kind == Kind::Word { x.eq_ignore_ascii_case(y) } else { x == y }
         });
-        if !same || subs.next().is_some() || semicolon && !new_tokens.next().is_some_and(|t| &body[t.start as usize..t.end as usize] == b";") {
+        if !same
+            || subs.next().is_some()
+            || !parens.all(|p| p.0 == old.len() && is(new_tokens.next(), p.1))
+            || semicolon && !is(new_tokens.next(), b";")
+        {
             return false;
         }
         let all = &self.lexed.comments;

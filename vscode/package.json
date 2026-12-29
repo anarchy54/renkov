@@ -139,11 +139,23 @@
             "markdownDescription": "%addAs%",
             "order": 9
           },
+          "renkov.standardOperators": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%standardOperators%",
+            "order": 10
+          },
+          "renkov.addParentheses": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%addParentheses%",
+            "order": 11
+          },
           "renkov.addSemicolon": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%addSemicolon%",
-            "order": 10
+            "order": 12
           }
         }
       },
@@ -154,55 +166,55 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakWith%",
-            "order": 11
+            "order": 13
           },
           "renkov.breakSelect": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakSelect%",
-            "order": 12
+            "order": 14
           },
           "renkov.breakFrom": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakFrom%",
-            "order": 13
+            "order": 15
           },
           "renkov.breakOn": {
             "type": "boolean",
             "default": false,
             "markdownDescription": "%breakOn%",
-            "order": 14
+            "order": 16
           },
           "renkov.breakWhere": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakWhere%",
-            "order": 15
+            "order": 17
           },
           "renkov.breakConditions": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakConditions%",
-            "order": 16
+            "order": 18
           },
           "renkov.breakGroupBy": {
             "type": "boolean",
             "default": false,
             "markdownDescription": "%breakGroupBy%",
-            "order": 17
+            "order": 19
           },
           "renkov.breakSubqueries": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakSubqueries%",
-            "order": 18
+            "order": 20
           },
           "renkov.breakValues": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakValues%",
-            "order": 19
+            "order": 21
           }
         }
       },
@@ -213,25 +225,43 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakCase%",
-            "order": 20
+            "order": 22
+          },
+          "renkov.breakWhen": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakWhen%",
+            "order": 23
+          },
+          "renkov.breakThen": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "%breakThen%",
+            "order": 24
+          },
+          "renkov.breakParentheses": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%breakParentheses%",
+            "order": 25
           },
           "renkov.breakLists": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakLists%",
-            "order": 21
+            "order": 26
           },
           "renkov.breakArguments": {
             "type": "boolean",
             "default": false,
             "markdownDescription": "%breakArguments%",
-            "order": 22
+            "order": 27
           },
           "renkov.breakAlias": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakAlias%",
-            "order": 23
+            "order": 28
           }
         }
       },
@@ -242,37 +272,37 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakSet%",
-            "order": 24
+            "order": 29
           },
           "renkov.breakColumns": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakColumns%",
-            "order": 25
+            "order": 30
           },
           "renkov.breakProperties": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakProperties%",
-            "order": 26
+            "order": 31
           },
           "renkov.breakTableFunctions": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakTableFunctions%",
-            "order": 27
+            "order": 32
           },
           "renkov.breakFunctions": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakFunctions%",
-            "order": 28
+            "order": 33
           },
           "renkov.indentFunctions": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%indentFunctions%",
-            "order": 29
+            "order": 34
           }
         }
       },
@@ -283,7 +313,7 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "%showProblems%",
-            "order": 30
+            "order": 35
           }
         }
       }

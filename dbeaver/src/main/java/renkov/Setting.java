@@ -64,6 +64,8 @@ final class Setting {
             choice("function-case", CASES, "lower", "Function case", "함수 대소문자"),
             flag("full-type-names", true, "Full type names (INT to INTEGER)", "타입을 정식 이름으로 (INT를 INTEGER로)"),
             flag("add-as", true, "Add missing AS to aliases", "별칭 앞에 빠진 AS 넣기"),
+            flag("standard-operators", true, "Write != as <>", "!=를 <>로"),
+            flag("add-parentheses", true, "Add parentheses to AND next to OR", "OR와 섞인 AND에 괄호 넣기"),
             // Off, because DBeaver usually passes one query without the semicolon behind it, and
             // there is no way to tell. Another one would be added every time.
             flag("add-semicolon", false, "Add missing ; (for whole scripts only)", "빠진 ; 넣기 (스크립트 전체를 포맷할 때만)")),
@@ -79,6 +81,9 @@ final class Setting {
             flag("break-values", true, "One row of VALUES per line", "VALUES의 행은 한 줄에 하나씩")),
         new Section("Expressions", "식",
             flag("break-case", true, "Always break CASE ... END", "CASE ... END 항상 여러 줄로"),
+            flag("break-when", true, "Long conditions below WHEN, IF", "긴 조건은 WHEN, IF 아래 줄부터"),
+            flag("break-then", false, "Always break before THEN", "THEN 앞에서 항상 줄바꿈"),
+            flag("break-parentheses", true, "Long conditions between ( and ) on their own lines", "괄호 안의 긴 조건은 괄호와 다른 줄에"),
             flag("break-lists", true, "One item per line in long lists", "긴 목록은 한 줄에 하나씩"),
             flag("break-arguments", false, "One argument per line in long calls", "긴 호출은 바로 인자를 한 줄에 하나씩"),
             flag("break-alias", true, "Move long aliases to the next line", "긴 별칭은 다음 줄로 내리기")),

@@ -2,8 +2,8 @@
 //!
 //! There is no syntax tree: every function consumes tokens and emits them, with
 //! layout commands in between. Tokens can neither be lost nor invented that way,
-//! except for the `AS` in front of aliases, which is added if it is missing, and
-//! other names of types (`Sub`).
+//! except for the `AS` in front of aliases, which is added if it is missing, parentheses
+//! around `AND` next to `OR` and other names of types (`Sub`).
 //! The grammar follows `SqlBase.g4`, but is more lenient where that is harmless.
 
 use crate::keywords::*;
@@ -72,6 +72,8 @@ pub struct Parser<'a> {
     /// The next `SELECT`, `FROM` or `WHERE` is part of a subquery that stays on one line if
     /// it fits (`break_subqueries` is off): it breaks together with the parentheses.
     inline: bool,
+    /// Put parentheses around `AND` next to `OR`.
+    pub add_parentheses: bool,
 }
 
 const STATEMENT_START: &[Kw] = &[
@@ -97,6 +99,7 @@ impl<'a> Parser<'a> {
             overrun: false,
             nearest: false,
             inline: false,
+            add_parentheses: opts.add_parentheses,
         }
     }
 
@@ -256,6 +259,10 @@ impl<'a> Parser<'a> {
                     *c = Cmd::Last(k, case, sub);
                     return;
                 }
+                Cmd::Close { .. } => {
+                    *c = Cmd::Close { semicolon: true };
+                    return;
+                }
                 Cmd::Tok(..) | Cmd::Sub(..) => return,
                 _ => {}
             }
@@ -268,7 +275,12 @@ impl<'a> Parser<'a> {
     #[inline(never)]
     pub fn write_ignored(&mut self, from: u32, regions: &[(u32, u32)]) -> bool {
         let mut raw: Vec<(u32, u32)> = Vec::new();
-        for c in &self.cmds {
+        // The parentheses that `parenthesize` has added.
+        let mut pairs: Vec<(usize, usize)> = Vec::new();
+        for (i, c) in self.cmds.iter().enumerate() {
+            if let Cmd::Open { end } = *c {
+                pairs.push((i, end as usize));
+            }
             if let Cmd::Raw(from, to) = *c {
                 raw.push((from, to));
             }
@@ -321,7 +333,21 @@ impl<'a> Parser<'a> {
             self.cmds[slot] = Cmd::Raw(text.0, text.1);
             raw.push(text);
         }
+        self.remove_single_parentheses(&pairs);
         true
+    }
+
+    /// Removes added parentheses, with their layout, if one of a pair has been erased.
+    fn remove_single_parentheses(&mut self, pairs: &[(usize, usize)]) {
+        for &(open, close) in pairs {
+            let whole = matches!(self.cmds[open], Cmd::Open { .. }) && matches!(self.cmds[close], Cmd::Close { .. });
+            for i in [open, open + 1, open + 2, close - 2, close - 1, close] {
+                // Source text can have taken the place of one of them.
+                if !whole && !matches!(self.cmds[i], Cmd::Raw(..)) {
+                    self.cmds[i] = Cmd::Nop;
+                }
+            }
+        }
     }
 
     /// Start of the line below comment `c`.
@@ -585,7 +611,10 @@ impl<'a> Parser<'a> {
     }
 
     fn is_template(&self) -> bool {
-        let t = self.cur();
+        self.is_template_token(self.cur())
+    }
+
+    fn is_template_token(&self, t: &Token) -> bool {
         t.kind == Kind::Word && matches!(self.text[t.start as usize], b'$' | b'{')
     }
 
@@ -952,6 +981,7 @@ impl<'a> Parser<'a> {
 
     fn chain(&mut self, kw: Kw, operand: impl Fn(&mut Self) -> R<Option<Chain>>) -> R<Option<Chain>> {
         let t = self.cur();
+        let start = self.pos;
         if t.lead.0 != t.lead.1 {
             self.write_lead(t.lead);
         }
@@ -973,7 +1003,79 @@ impl<'a> Parser<'a> {
         }
         let dedent = self.push(Cmd::Nop);
         self.close(group, false);
+        if kw == AND && self.needs_parentheses(start) {
+            self.parenthesize(group);
+            return Ok(None);
+        }
         Ok(Some(Chain { group, indent, dedent }))
+    }
+
+    /// Is the `AND` chain from token `start` up to here part of an `OR` chain?
+    fn needs_parentheses(&self, start: usize) -> bool {
+        self.add_parentheses
+            && (self.is(OR) || start > 0 && self.tokens[start - 1].kw == OR)
+            // What a template stands for may contain `OR`.
+            && !self.tokens[start..self.pos].iter().any(|t| self.is_template_token(t))
+    }
+
+    /// Puts the group of a chain, which ends here, in parentheses, with the layout of those
+    /// in the source.
+    #[inline(never)]
+    fn parenthesize(&mut self, group: usize) {
+        self.cmds.truncate(self.cmds.len() - 2);
+        for c in &mut self.cmds[group + 1..] {
+            match c {
+                Cmd::Group { end, .. } | Cmd::Item { end } | Cmd::Follow { end, .. } | Cmd::Open { end } => *end += 3,
+                Cmd::Wrap { end, tail } => {
+                    *end += 3;
+                    if *tail > 0 {
+                        *tail += 3;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let soft = if self.opts.break_parentheses { Cmd::Soft } else { Cmd::Nop };
+        self.cmds.splice(group + 1..group + 1, [Cmd::Nop, Cmd::Indent, soft]);
+        self.push(Cmd::Dedent);
+        self.push(soft);
+        let end = self.push(Cmd::Close { semicolon: false }) as u32;
+        self.cmds[group + 1] = Cmd::Open { end };
+        self.close(group, false);
+    }
+
+    /// The condition behind a keyword at the start of a group. If the group is broken, a
+    /// chain goes below the keyword, like in `WHERE`. Returns whether it is one.
+    fn condition_below(&mut self) -> R<bool> {
+        let indent = self.push(Cmd::Nop);
+        let brk = self.push(Cmd::Space);
+        let chain = self.expr()?;
+        let Some(c) = chain.filter(|_| self.opts.break_when) else {
+            self.indent(chain);
+            return Ok(false);
+        };
+        // The chain breaks together with the group.
+        let end = self.cmds.len() - 1;
+        self.cmds[c.group] = Cmd::Nop;
+        self.cmds[end] = Cmd::Nop;
+        self.cmds[indent] = Cmd::Indent;
+        self.cmds[brk] = Cmd::Line;
+        self.push(Cmd::Dedent);
+        Ok(true)
+    }
+
+    /// `KW condition THEN` in a routine, with `THEN` or the like below a broken condition.
+    fn control_condition(&mut self, then: Kw) -> R {
+        let g = self.open();
+        self.key();
+        if self.condition_below()? {
+            self.line();
+        } else {
+            self.sp();
+        }
+        self.expect(then)?;
+        self.close(g, false);
+        Ok(())
     }
 
     fn not_expr(&mut self) -> R {
@@ -1055,7 +1157,8 @@ impl<'a> Parser<'a> {
         }
         let w = self.wrap();
         if self.comparison_ahead() {
-            self.raw();
+            let sub = self.opts.standard_operators && self.op("!=");
+            self.tok_as(Case::Preserve, if sub { Sub::NotEqual } else { Sub::No });
             self.sp();
             if self.any(&[ALL, SOME, ANY]) && self.op_at(1, "(") {
                 self.key();
@@ -1302,7 +1405,7 @@ impl<'a> Parser<'a> {
             }
             ROW if paren => {
                 self.key();
-                return self.parens(false, |p| p.list(Sep::Line, Self::aliased_expr).map(|_| false));
+                return self.list_in_brackets("(", ")", Sep::Line, Self::aliased_expr);
             }
             GROUPING if paren => {
                 self.tok(self.opts.function_case);
@@ -1382,13 +1485,20 @@ impl<'a> Parser<'a> {
                     self.query_in_parens(false)?;
                 } else {
                     let sep = self.literal_sep();
+                    // The line break behind the parenthesis if there is a chain only.
+                    let mut soft = None;
                     self.parens(false, |p| {
+                        let first = p.cmds.len() - 1;
+                        if p.list_style().is_some() {
+                            return p.styled_list(sep, Self::expr_in).map(|_| false);
+                        }
                         let chain = p.expr()?;
                         if p.op(",") {
                             p.indent(chain);
                             p.comma(sep);
                             p.list(sep, Self::expr_in)?;
                         } else if let Some(c) = chain {
+                            soft = Some(first);
                             // The chain breaks together with the parentheses.
                             let end = p.cmds.len() - 1;
                             p.cmds[c.group] = Cmd::Nop;
@@ -1396,6 +1506,12 @@ impl<'a> Parser<'a> {
                         }
                         Ok(false)
                     })?;
+                    if let Some(soft) = soft.filter(|_| !self.opts.break_parentheses) {
+                        self.cmds[soft] = Cmd::Nop;
+                        if let Some(n) = self.cmds.iter().rposition(|c| *c == Cmd::Soft) {
+                            self.cmds[n] = Cmd::Nop;
+                        }
+                    }
                 }
                 // `(a - b) DAY TO SECOND`
                 if self.any(&[YEAR, MONTH, DAY, HOUR, MINUTE, SECOND]) && (self.is_at(1, TO) || self.op_at(1, "(")) {
@@ -1454,13 +1570,13 @@ impl<'a> Parser<'a> {
             let unit = self.claim();
             let when = self.open();
             self.key();
-            self.sp_expr()?;
+            let below = self.condition_below()?;
             self.close(when, false);
             let then = self.push(Cmd::Nop);
             self.expect(THEN)?;
             self.sp_expr()?;
             let end = self.push(Cmd::WrapEnd) as u32;
-            self.cmds[then] = Cmd::Follow { end };
+            self.cmds[then] = Cmd::Follow { end, below };
             self.keep(unit);
         }
         if n == 0 {
@@ -1490,17 +1606,22 @@ impl<'a> Parser<'a> {
         );
         // Literals are packed in long lists only; two or three arguments never need it.
         self.parens(false, |p| {
-            if p.any(&[DISTINCT, ALL]) && !p.op_at(1, ",") && !p.op_at(1, ")") && !p.op_at(1, ".") {
-                p.key();
-                p.sp();
-            }
+            let first = p.pos;
+            let quantifier =
+                p.any(&[DISTINCT, ALL]) && !p.op_at(1, ",") && !p.op_at(1, ")") && !p.op_at(1, ".");
             if p.is(ORDER) {
                 p.order_by()?;
                 return Ok(false);
             }
             // Simple arguments stay together on a line of their own if they fit.
             let together = p.open_bare();
-            p.list(Sep::Line, |p| p.argument(function, json))?;
+            p.styled_list(Sep::Line, |p| {
+                if quantifier && p.pos == first {
+                    p.key();
+                    p.sp();
+                }
+                p.argument(function, json)
+            })?;
             if json || p.opts.break_arguments || p.has_nested_call(together) {
                 p.cmds[together] = Cmd::Nop;
             } else {
@@ -1531,6 +1652,7 @@ impl<'a> Parser<'a> {
                 let t = &self.tokens[k];
                 self.is_op(t, "=>") || self.is_op(t, "(") && !self.is_op(&self.tokens[k + 1], ")")
             }
+            Cmd::Open { .. } => true,
             _ => false,
         })
     }
@@ -1750,8 +1872,10 @@ impl<'a> Parser<'a> {
             self.sp_keys(&[FILTER])?;
             self.sp();
             self.parens(false, |p| {
+                let g = p.open();
                 p.expect(WHERE)?;
-                p.sp_expr()?;
+                p.condition_below()?;
+                p.close(g, false);
                 Ok(false)
             })?;
         }
@@ -2323,6 +2447,7 @@ impl<'a> Parser<'a> {
         let last = self.pos - 1;
         let open = self.tokens[last].pair as usize;
         self.is_op(&self.tokens[last], ")")
+            && !matches!(self.cmds[self.cmds.len().saturating_sub(2)..], [Cmd::Close { .. }, Cmd::GroupEnd])
             && open > 0
             && open + 1 < last
             && matches!(self.tokens[open - 1].kw, FILTER | OVER | GROUP)
@@ -3073,9 +3198,15 @@ impl<'a> Parser<'a> {
                     self.cmds[end] = Cmd::Nop;
                 }
                 self.push(Cmd::Dedent);
+                if self.opts.break_when {
+                    self.line();
+                }
             }
+            if self.cmds[self.cmds.len() - 1] != Cmd::Line {
+                self.sp();
+            }
+            self.expect(THEN)?;
             self.close(when, false);
-            self.sp_keys(&[THEN])?;
             self.push(Cmd::Indent);
             match self.kw() {
                 DELETE => self.sp_keys(&[DELETE])?,
@@ -3811,9 +3942,7 @@ impl<'a> Parser<'a> {
                 self.sp_keys(&[LOOP])?;
             }
             WHILE => {
-                self.key();
-                self.sp_expr()?;
-                self.sp_keys(&[DO])?;
+                self.control_condition(DO)?;
                 self.block()?;
                 self.expect(END)?;
                 self.sp_keys(&[WHILE])?;
@@ -3821,21 +3950,19 @@ impl<'a> Parser<'a> {
             REPEAT => {
                 self.key();
                 self.block()?;
+                let g = self.open();
                 self.expect(UNTIL)?;
-                self.sp_expr()?;
+                self.condition_below()?;
+                self.close(g, false);
                 self.push(Cmd::Hard);
                 self.expect(END)?;
                 self.sp_keys(&[REPEAT])?;
             }
             IF => {
-                self.key();
-                self.sp_expr()?;
-                self.sp_keys(&[THEN])?;
+                self.control_condition(THEN)?;
                 self.block()?;
                 while self.is(ELSEIF) {
-                    self.key();
-                    self.sp_expr()?;
-                    self.sp_keys(&[THEN])?;
+                    self.control_condition(THEN)?;
                     self.block()?;
                 }
                 if self.is(ELSE) {
@@ -3853,11 +3980,10 @@ impl<'a> Parser<'a> {
                 self.push(Cmd::Indent);
                 while self.any(&[WHEN, ELSE]) {
                     self.push(Cmd::Hard);
-                    let when = self.is(WHEN);
-                    self.key();
-                    if when {
-                        self.sp_expr()?;
-                        self.sp_keys(&[THEN])?;
+                    if self.is(WHEN) {
+                        self.control_condition(THEN)?;
+                    } else {
+                        self.key();
                     }
                     let g = self.open_bare();
                     self.push(Cmd::Indent);

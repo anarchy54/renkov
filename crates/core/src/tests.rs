@@ -178,7 +178,7 @@ fn filled_lists_keep_items_together() {
     ];
     let list = items.join(", ");
     let long = "f('a text that is too long', 'for a single line')";
-    let fill = "\n-- renkov: list fill\n";
+    let fill = "\n-- renkov: wrap fill\n";
     let (on, off) = (("break-lists", "true"), ("break-lists", "false"));
     let queries = [
         (format!("values{fill}{list}"), on),
@@ -190,8 +190,8 @@ fn filled_lists_keep_items_together() {
         (format!("select a from t group by {list}"), off),
         (format!("select a from t order by {list}"), off),
         (format!("select a in ({fill}1, ({list}), 2)"), off),
-        (format!("values\n-- renkov: list 4\n{list}"), on),
-        (format!("select a in (\n-- renkov: list 3\n{list})"), on),
+        (format!("values\n-- renkov: wrap 4\n{list}"), on),
+        (format!("select a in (\n-- renkov: wrap 3\n{list})"), on),
     ];
     for (sql, lists) in &queries {
         for width in 45..130 {
@@ -201,7 +201,7 @@ fn filled_lists_keep_items_together() {
             for item in items {
                 assert!(text.contains(item), "{width}: {item} is broken\n{text}");
             }
-            let columns = sql.contains("list 4") || sql.contains("list 3");
+            let columns = sql.contains("wrap 4") || sql.contains("wrap 3");
             assert!(columns || text.lines().all(|l| l.len() <= width), "{width}\n{text}");
         }
     }
@@ -244,11 +244,93 @@ fn long_case_branches() {
         case(&format!("case when a then g(a, {long})")),
         format!("\n        WHEN a\n            THEN {}", call("g", &inner))
     );
-    // Not behind a parenthesis that belongs to one of several conditions.
+    // Several conditions go below WHEN, and THEN to the column of WHEN.
     assert_eq!(
         case(&format!("case when b and f(a, {long}) then 1")),
-        format!("\n        WHEN b\n            AND {}\n            THEN 1", call("f", &inner))
+        format!("\n        WHEN\n            b\n            AND {}\n        THEN 1", call("f", &inner))
     );
+}
+
+/// The arguments of functions can have a layout as well; `list` was its name in 0.6.0.
+#[test]
+fn wrap_comments_in_calls() {
+    let sql = "SELECT\n    f(\n        -- renkov: wrap 2\n        a, b,\n        g(c, d, e)\n    ),\n    \
+               array_agg(\n        -- renkov: wrap 1\n        DISTINCT a,\n        b\n        ORDER BY c, d\n    ),\n    \
+               json_object(\n        -- renkov: wrap fill\n        'a': 1, 'b': 2\n        NULL ON NULL\n    ),\n    \
+               ROW(\n        -- renkov: wrap 2\n        1, 2,\n        3\n    ),\n    \
+               (\n        -- renkov: wrap 2\n        1, 2,\n        3\n    ),\n    \
+               f(\n        -- renkov: wrap keep\n  a   => 1,\n   b=>2\n    ),\n    \
+               cast(\n        -- renkov: wrap 2\n        a AS DATE\n    ),\n    \
+               f(\n        -- renkov: list 2\n        a,\n        b\n    )";
+    assert_eq!(fmt(sql), sql);
+    assert_eq!(with(sql, &[("break-arguments", "true"), ("break-lists", "false")]), sql);
+}
+
+#[test]
+fn conditions_of_when_and_others() {
+    let long = "status = 'paid' and amount > 10000 and region = 'KR' and shipped_at is not null";
+    let lines = |indent: &str| {
+        ["status = 'paid'", "AND amount > 10000", "AND region = 'KR'", "AND shipped_at IS NOT NULL"]
+            .map(|l| format!("{indent}{l}\n"))
+            .concat()
+    };
+    let when = format!("select case when {long} then 1 when a and b then 2 end");
+    assert_eq!(
+        fmt(&when),
+        format!("SELECT\n    CASE\n        WHEN\n{}        THEN 1\n        WHEN a AND b THEN 2\n    END", lines("            "))
+    );
+    let off = with(&when, &[("break-when", "false")]);
+    assert!(off.contains("WHEN status = 'paid'\n            AND amount") && off.contains("NULL\n            THEN 1"), "{off}");
+    let then = with(&when, &[("break-then", "true")]);
+    assert!(then.contains("NULL\n        THEN 1\n        WHEN a AND b\n            THEN 2"), "{then}");
+    assert!(fmt(&format!("select sum(a) filter (where {long})")).contains(&format!("WHERE\n{}    )", lines("            "))));
+    let body = format!("create function f() returns date begin if {long} then return 1; elseif a then return 2; end if; end");
+    assert!(fmt(&body).contains(&format!("IF\n{}        THEN\n            RETURN 1;\n        ELSEIF a THEN\n", lines("            "))));
+    let merge = format!("merge into t using s on a = b when matched and {long} then delete");
+    assert!(fmt(&merge).ends_with("IS NOT NULL\nTHEN DELETE"), "{}", fmt(&merge));
+    // Parentheses.
+    let sql = format!("select 1 from t where a or ({long})");
+    assert!(fmt(&sql).ends_with(&format!("OR (\n{}    )", lines("        "))));
+    let off = with(&sql, &[("break-parentheses", "false")]);
+    assert!(off.contains("OR (status = 'paid'\n        AND amount") && off.ends_with("IS NOT NULL)"), "{off}");
+    assert_eq!(with(&off, &[("break-parentheses", "false")]), off);
+}
+
+#[test]
+fn parentheses_around_and() {
+    let one = |sql: &str, expected: &str| {
+        let text = fmt(&format!("select {sql}"));
+        assert_eq!(text, format!("SELECT\n    {expected}"));
+    };
+    one("a or b and c", "a OR (b AND c)");
+    one("a and b or c", "(a AND b) OR c");
+    one("a and b or not c and d", "(a AND b) OR (NOT c AND d)");
+    one("a or (b and c)", "a OR (b AND c)");
+    one("a and (b or c and d)", "a AND (b OR (c AND d))");
+    one("a and b, a or b", "a AND b,\n    a OR b");
+    one("a between 1 and 2 or b", "a BETWEEN 1 AND 2 OR b");
+    one("a or b and c x", "a OR (b AND c) AS x");
+    one("a or b and sum(c) filter (where d) x", "a OR (b AND sum(c) FILTER (WHERE d)) AS x");
+    one("f(x -> a or b and c)", "f(x -> a OR (b AND c))");
+    one("a or b /* 1 */ and c /* 2 */", "a OR (b /* 1 */ AND c /* 2 */)");
+    // The semicolon comes last.
+    assert_eq!(format("select a or b and c", &Options::default()).text, "SELECT\n    a OR (b AND c);");
+    // A template may contain OR, and a block may end between the parentheses.
+    one("a or b and ${x}", "a OR b AND ${x}");
+    let sql = "SELECT\n    a OR b {% if x %} AND c {% endif %}";
+    assert_eq!(fmt(sql), sql);
+    assert_eq!(with("select a or b and c", &[("add-parentheses", "false")]), "SELECT\n    a OR b AND c");
+    // Not around text that is ignored: it could contain OR.
+    let sql = "SELECT\n    1\nFROM\n    t\nWHERE\n    -- renkov: ignore-start\n    a and b or c\n    -- renkov: ignore-end\n    AND d";
+    assert_eq!(fmt(sql), sql);
+}
+
+#[test]
+fn standard_operators() {
+    let sql = "select a != 1, a != all (select 1), '!=', \"!=\" /* != */";
+    let text = fmt(sql);
+    assert!(text.contains("a <> 1,") && text.contains("a <> ALL (") && text.ends_with("'!=',\n    \"!=\" /* != */"), "{text}");
+    assert!(with(sql, &[("standard-operators", "false")]).contains("a != 1"));
 }
 
 #[test]
@@ -370,45 +452,45 @@ fn ignore_parts_of_statements() {
 #[test]
 fn list_comments() {
     let list = |style: &str, sql: &str| {
-        let text = fmt(&format!("select 1 from t where x in (\n-- renkov: list {style}\n{sql}) and y in (1,2)"));
-        text[text.find("list ").unwrap()..].to_owned()
+        let text = fmt(&format!("select 1 from t where x in (\n-- renkov: wrap {style}\n{sql}) and y in (1,2)"));
+        text[text.find("wrap ").unwrap()..].to_owned()
     };
     let items = "'a','bb','ccc',\n 'dd','e'";
     assert_eq!(
         list("2", items),
-        "list 2\n        'a',   'bb',\n        'ccc', 'dd',\n        'e'\n    )\n    AND y IN (1, 2)"
+        "wrap 2\n        'a',   'bb',\n        'ccc', 'dd',\n        'e'\n    )\n    AND y IN (1, 2)"
     );
-    assert_eq!(list("fill", items), "list fill\n        'a', 'bb', 'ccc', 'dd', 'e'\n    )\n    AND y IN (1, 2)");
-    assert_eq!(list("1", "1, 2"), "list 1\n        1,\n        2\n    )\n    AND y IN (1, 2)");
+    assert_eq!(list("fill", items), "wrap fill\n        'a', 'bb', 'ccc', 'dd', 'e'\n    )\n    AND y IN (1, 2)");
+    assert_eq!(list("1", "1, 2"), "wrap 1\n        1,\n        2\n    )\n    AND y IN (1, 2)");
     assert_eq!(
         list("keep", "'a','bb',\n     'ccc'-- c\n"),
-        "list keep\n'a','bb',\n     'ccc' -- c\n    )\n    AND y IN (1, 2)"
+        "wrap keep\n'a','bb',\n     'ccc' -- c\n    )\n    AND y IN (1, 2)"
     );
     let numbers = format!("{}1", "1000, ".repeat(40));
-    assert!(list("fill", &numbers).starts_with(&format!("list fill\n        {}\n", ["1000,"; 12].join(" "))));
+    assert!(list("fill", &numbers).starts_with(&format!("wrap fill\n        {}\n", ["1000,"; 12].join(" "))));
 
     let clause = |style: &str| {
-        let text = fmt(&format!("select 1 from t group by /* c */ -- d\n -- renkov: list {style}\n a,b,\n  c limit 1"));
-        text[text.find("list ").unwrap()..].to_owned()
+        let text = fmt(&format!("select 1 from t group by /* c */ -- d\n -- renkov: wrap {style}\n a,b,\n  c limit 1"));
+        text[text.find("wrap ").unwrap()..].to_owned()
     };
-    assert_eq!(clause("2"), "list 2\n    a, b,\n    c\nLIMIT 1");
-    assert_eq!(clause("fill"), "list fill\n    a, b, c\nLIMIT 1");
-    assert_eq!(clause("keep"), "list keep\n a,b,\n  c\nLIMIT 1");
+    assert_eq!(clause("2"), "wrap 2\n    a, b,\n    c\nLIMIT 1");
+    assert_eq!(clause("fill"), "wrap fill\n    a, b, c\nLIMIT 1");
+    assert_eq!(clause("keep"), "wrap keep\n a,b,\n  c\nLIMIT 1");
     // An item with a comment ends the line.
-    assert_eq!(clause("3\n x, y -- z\n,"), "list 3\n    x, y, -- z\n    a, b, c\nLIMIT 1");
+    assert_eq!(clause("3\n x, y -- z\n,"), "wrap 3\n    x, y, -- z\n    a, b, c\nLIMIT 1");
     // Without the option all lists are filled.
     let long = format!("select 1 from t group by {}1 order by {}1", "a, ".repeat(60), "b, ".repeat(60));
     let filled = with(&long, &[("break-lists", "false")]);
     assert!(filled.contains("GROUP BY\n    a, a, a,") && filled.contains("ORDER BY\n    b, b, b,"));
     assert_eq!(filled, with(&filled, &[("break-lists", "false")]));
     // Inner lists have their own layout, except in lists that are kept.
-    assert!(list("1", "f(array[1,2]),2").starts_with("list 1\n        f(ARRAY[1, 2]),\n        2\n"));
-    assert!(list("keep", "f(array[1,2]),2").starts_with("list keep\nf(array[1,2]),2\n"));
+    assert!(list("1", "f(array[1,2]),2").starts_with("wrap 1\n        f(ARRAY[1, 2]),\n        2\n"));
+    assert!(list("keep", "f(array[1,2]),2").starts_with("wrap keep\nf(array[1,2]),2\n"));
     // `ignore` comes first.
-    let sql = "-- renkov: ignore\nselect 1 group by\n-- renkov: list 2\n1,2,3";
+    let sql = "-- renkov: ignore\nselect 1 group by\n-- renkov: wrap 2\n1,2,3";
     assert_eq!(fmt(sql), sql);
     // Only a comment on its own line counts.
-    assert!(fmt("select a in ( -- renkov: list 2\n 1, 2)").contains("        1,\n        2\n"));
+    assert!(fmt("select a in ( -- renkov: wrap 2\n 1, 2)").contains("        1,\n        2\n"));
 }
 
 #[test]
@@ -575,7 +657,7 @@ fn fuzz_directives() {
         for _ in 0..random(4) {
             let lines: Vec<usize> = sql.match_indices([' ', '\n']).map(|(i, _)| i).collect();
             let style = ["1", "2", "3", "fill", "keep"][random(5)];
-            sql.insert_str(lines[random(lines.len())], &format!("\n-- renkov: list {style}\n"));
+            sql.insert_str(lines[random(lines.len())], &format!("\n-- renkov: wrap {style}\n"));
         }
         for _ in 0..random(5) {
             let spaces: Vec<usize> = sql.match_indices([' ', '\n']).map(|(i, _)| i).collect();
@@ -599,7 +681,7 @@ fn fuzz_directives() {
         assert_eq!(comments(&sql, &lexed), comments(&once.text, &new), "round {round}\n{sql}");
         let words = |s: &str, l: &Lexed| {
             let text = l.tokens.iter().map(|t| s[t.start as usize..t.end as usize].trim_end().to_ascii_lowercase());
-            text.filter(|t| t != "as").collect::<Vec<_>>()
+            text.filter(|t| !matches!(&**t, "as" | "(" | ")")).map(|t| t.replace("!=", "<>")).collect::<Vec<_>>()
         };
         assert_eq!(words(&sql, &lexed), words(&once.text, &new), "round {round}\n{sql}");
         for r in Formatter::new(sql.as_bytes(), &lexed, None, &opts).regions() {

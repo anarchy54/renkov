@@ -3,7 +3,7 @@
 Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다.
 
 - **Trino 문법 전체를 대상으로 합니다.** SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
-- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자를 바꾸고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `INT` 같은 타입 이름을 `INTEGER`로 씁니다. 모두 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
+- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자를 바꾸고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `OR`와 섞인 `AND`에 괄호를 넣고, `INT` 같은 타입 이름을 `INTEGER`로, `!=`를 `<>`로 씁니다. 모두 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
 - **틀린 SQL은 건드리지 않습니다.** 문법에 맞지 않는 문장만 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
 - **템플릿을 이해합니다.** `${var}`, `{{ ref('x') }}`, `{% if %}`, `:param`, `?`, DBeaver의 `@set`
 
@@ -90,40 +90,46 @@ WHERE
 - 뒤에 이유를 적어도 됩니다. 예: `-- renkov: ignore 손으로 정렬함`
 - DBeaver에서 **Format active query only** 가 켜져 있으면 커서가 있는 쿼리만 포맷터로 전달되어 문장 위의 주석이 빠질 수 있습니다. 이때는 이 옵션을 끕니다.
 
-## 목록 배치 정하기
+## 줄 나누는 방식 정하기
 
-목록이 `lineWidth`를 넘으면 한 줄에 하나씩 씁니다. 다르게 놓고 싶은 목록이 있으면 첫 값 바로 윗줄에 주석을 답니다.
+콤마로 이어지는 목록이나 함수 인자를 다르게 놓고 싶으면 첫 값 바로 윗줄에 `wrap` 주석을 답니다.
 
 ```sql
 SELECT
-    *
+    coalesce(
+        -- renkov: wrap 2
+        home_phone, home_phone_note,
+        work_phone, work_phone_note
+    ) AS phone
 FROM
     t
 WHERE
     x IN (
-        -- renkov: list fill
+        -- renkov: wrap fill
         'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n',
         'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z'
     )
 GROUP BY
-    -- renkov: list 3
+    -- renkov: wrap 3
     1, 2, 3,
     4, 5
 ```
 
 | 주석 | 배치 |
 | --- | --- |
-| `-- renkov: list fill` | `lineWidth`까지 한 줄에 여러 개를 채웁니다. 남은 자리에 들어가지 않는 항목은 쪼개지 않고 통째로 다음 줄에 씁니다 |
-| `-- renkov: list 3` | 한 줄에 3개씩 열을 맞춥니다. 1이면 짧은 목록도 한 줄에 하나씩 씁니다 |
-| `-- renkov: list keep` | 직접 나눈 줄바꿈과 간격을 그대로 둡니다 |
+| `-- renkov: wrap fill` | `lineWidth`까지 한 줄에 여러 개를 채웁니다. 남은 자리에 들어가지 않는 항목은 쪼개지 않고 통째로 다음 줄에 씁니다 |
+| `-- renkov: wrap 3` | 한 줄에 3개씩 열을 맞춥니다. 1이면 짧은 목록도 한 줄에 하나씩 씁니다 |
+| `-- renkov: wrap keep` | 직접 나눈 줄바꿈과 간격을 그대로 둡니다 |
 
 - 주석은 괄호나 `GROUP BY` 같은 키워드의 다음 줄에 혼자 있어야 하고, 그 목록 하나에만 적용됩니다.
 - 우선순위는 다음과 같습니다.
-  1. `ignore`, `ignore-start`와 `ignore-end` 사이: 원본 그대로 두고 `list` 주석도 무시합니다.
-  2. `list` 주석: 설정보다 우선합니다. `list 3`은 `lineWidth`를 넘더라도 한 줄에 3개씩 놓습니다.
-  3. `breakLists` 설정: 켜져 있으면 `lineWidth`를 넘을 때 한 줄에 하나씩, 꺼져 있으면 `list fill`처럼 채웁니다.
-- 목록 안의 다른 목록에는 바깥쪽 주석이 적용되지 않습니다. 바깥쪽이 `list keep`이면 안쪽도 그대로 둡니다.
-- `IN (...)`, `ARRAY[...]`, `SELECT`, `GROUP BY`, `ORDER BY`, `PARTITION BY`, `INSERT`의 컬럼 목록에서 쓸 수 있습니다. 함수 인자에는 적용되지 않습니다.
+  1. `ignore`, `ignore-start`와 `ignore-end` 사이: 원본 그대로 두고 `wrap` 주석도 무시합니다.
+  2. `wrap` 주석: 설정보다 우선합니다. `wrap 3`은 `lineWidth`를 넘더라도 한 줄에 3개씩 놓습니다.
+  3. `breakLists` 설정: 켜져 있으면 `lineWidth`를 넘을 때 한 줄에 하나씩, 꺼져 있으면 `wrap fill`처럼 채웁니다.
+     함수 인자에서는 `breakArguments` 설정입니다.
+- 목록 안의 다른 목록에는 바깥쪽 주석이 적용되지 않습니다. 바깥쪽이 `wrap keep`이면 안쪽도 그대로 둡니다.
+- `IN (...)`, `ARRAY[...]`, `ROW(...)`, `(a, b)`, `VALUES`, `SELECT`, `GROUP BY`, `ORDER BY`, `PARTITION BY`, `SET`, `INSERT`의 컬럼 목록, 함수 인자에서 쓸 수 있습니다. 이름 붙은 인자(`a => 1`)와 JSON 함수, `DISTINCT`가 있는 집계 함수에서도 됩니다. 집계 함수 안의 `ORDER BY`는 인자 다음 줄에 따로 놓습니다.
+- `CREATE TABLE`의 컬럼, `WITH (...)` 속성, 타입, 함수의 매개변수처럼 다른 곳에 있거나 `CAST`처럼 콤마 목록이 아니면 보통 주석으로 두고 배치를 바꾸지 않습니다.
 
 ## DBeaver
 
@@ -171,9 +177,9 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | --- | --- |
 | **항상** (하나뿐이거나 짧아도) | `WITH`(`breakWith`), `SELECT`(`breakSelect`), `FROM`(`breakFrom`), `WHERE`와 `HAVING`(`breakWhere`), 서브쿼리(`breakSubqueries`), `CASE ... END`(`breakCase`), `SET`·`WITH SESSION`·`WINDOW`·`MEASURES`·`SUBSET`·`DEFINE`(`breakSet`), `CREATE TABLE`의 컬럼 정의(`breakColumns`), `WITH (...)` 속성(`breakProperties`), `MATCH_RECOGNIZE`·`PIVOT`·`JSON_TABLE`·`NEAREST`(`breakTableFunctions`), 함수 정의(`breakFunctions`) |
 | **2개 이상일 때** | `WHERE`·`HAVING`·`ON`에서 `AND`·`OR`로 이어지는 조건(`breakConditions`), `VALUES`의 행(`breakValues`) |
-| **줄 너비를 넘을 때만** | `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), `GROUP BY`·`ORDER BY`(`breakGroupBy`), 조건이 하나인 `JOIN ... ON`(`breakOn`), 함수 호출과 `OVER (...)`·`FILTER (...)`(`breakArguments`), 별칭(`breakAlias`), 컬럼 정의 안의 `WITH (...)`, `CREATE TABLE t (a, b) AS`처럼 이름만 있는 목록, `BETWEEN`, 계산식, `GRANT` |
+| **줄 너비를 넘을 때만** | `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), `GROUP BY`·`ORDER BY`(`breakGroupBy`), 조건이 하나인 `JOIN ... ON`(`breakOn`), `CASE`의 `WHEN` 조건(`breakWhen`)과 `THEN`(`breakThen`), 괄호로 묶은 조건(`breakParentheses`), 함수 호출과 `OVER (...)`·`FILTER (...)`(`breakArguments`), 별칭(`breakAlias`), 컬럼 정의 안의 `WITH (...)`, `CREATE TABLE t (a, b) AS`처럼 이름만 있는 목록, `BETWEEN`, 계산식, `GRANT` |
 
-`break...` 설정을 끄면 짧은 것은 한 줄에 두고 줄 너비를 넘을 때 나눕니다. `breakSelect`, `breakFrom`, `breakSet`은 꺼도 항목이 2개 이상이면 나눕니다. `breakLists`, `breakArguments`, `breakAlias`는 줄 너비를 넘을 때 어떻게 나눌지를 정합니다.
+`break...` 설정을 끄면 짧은 것은 한 줄에 두고 줄 너비를 넘을 때 나눕니다. `breakSelect`, `breakFrom`, `breakSet`은 꺼도 항목이 2개 이상이면 나눕니다. `breakWhen`, `breakParentheses`, `breakLists`, `breakArguments`, `breakAlias`는 줄 너비를 넘을 때 어떻게 나눌지를 정합니다.
 
 `INSERT INTO t` 다음의 쿼리, `UNION`, `LIMIT`, `MERGE`의 `WHEN`처럼 새 절이 시작하는 곳은 설정과 관계없이 줄을 바꿉니다.
 
@@ -195,6 +201,8 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `functionCase` | `function-case` | `lower` | `count` 같은 함수 이름의 대소문자: 대문자(`upper`), 소문자(`lower`), 그대로(`preserve`) |
 | `fullTypeNames` | `full-type-names` | `true` | 데이터 타입을 정식 이름으로 바꿉니다. `INT`는 `INTEGER`, `DOUBLE PRECISION`은 `DOUBLE`, `ARRAY<T>`는 `ARRAY(T)`, `MAP<K, V>`는 `MAP(K, V)`로 씁니다 |
 | `addAs` | `add-as` | `true` | `AS`가 생략된 별칭에 `AS`를 넣습니다 |
+| `standardOperators` | `standard-operators` | `true` | `!=`를 SQL 표준 연산자인 `<>`로 씁니다 |
+| `addParentheses` | `add-parentheses` | `true` | `OR`와 섞인 `AND` 조건에 괄호를 넣습니다. `a OR b AND c`는 `a OR (b AND c)`가 됩니다. 계산 순서는 바뀌지 않습니다. Jinja 블록이 있는 파일(dbt)에는 넣지 않습니다 |
 | `addSemicolon` | `add-semicolon` | `true` (DBeaver와 표준 입력은 `false`) | 끝에 `;`가 없는 문장에 `;`를 넣습니다. Jinja 템플릿이 있는 파일(dbt)에는 넣지 않습니다 |
 
 `fullTypeNames`가 바꾸는 이름은 다음 네 가지뿐입니다. 모두 Trino가 완전히 같은 타입으로 다루는 이름입니다.
@@ -207,6 +215,10 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `MAP<K, V>` | `MAP(K, V)` |
 
 타입 자리에서만 바꾸고, 이름이 `int`인 컬럼, 별칭, 함수는 그대로 둡니다. `TIMESTAMP`를 `TIMESTAMP(3)`으로 쓰는 것처럼 생략된 정밀도를 채우지는 않습니다. `NUMERIC`이나 `STRING`처럼 Trino에 없는 타입 이름도 그대로 둡니다.
+
+`standardOperators`는 `!=`만 바꿉니다. Trino 문서가 비표준이라고 밝힌 연산자가 이것뿐입니다. 문자열, 주석, 큰따옴표로 감싼 이름 안의 `!=`는 그대로 둡니다.
+
+`addParentheses`는 `AND`가 `OR`보다 먼저 계산되는 것을 눈에 보이게 할 뿐이고 결과는 바뀌지 않습니다. `WHERE`, `HAVING`, `ON`, `FILTER`, `WHEN`, 함수의 `IF`처럼 조건이 오는 모든 곳에 적용합니다. 이미 있는 괄호는 그대로 두고, `-- renkov: ignore`로 표시한 부분에는 넣지 않습니다.
 
 ### 쿼리의 줄바꿈
 
@@ -227,6 +239,9 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | 설정 (VS Code) | 이름 (DBeaver, 명령줄) | 기본값 | 뜻 |
 | --- | --- | --- | --- |
 | `breakCase` | `break-case` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
+| `breakWhen` | `break-when` | `true` | `AND`, `OR`로 이어지는 `WHEN` 조건이 줄 너비를 넘으면 `WHERE`처럼 `WHEN` 아래 줄에 한 줄에 하나씩 쓰고, `THEN`은 `WHEN`과 같은 열에 둡니다. `FILTER (WHERE ...)`, `MERGE`의 `WHEN`, 함수의 `IF`, `WHILE`, `UNTIL`도 같습니다. 끄면 첫 조건을 `WHEN` 뒤에 둡니다 |
+| `breakThen` | `break-then` | `false` | `CASE` 식의 `THEN`을 항상 `WHEN` 다음 줄에 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
+| `breakParentheses` | `break-parentheses` | `true` | 괄호로 묶은 `AND`, `OR` 조건이 줄 너비를 넘으면 괄호 안을 한 단계 들여써서 한 줄에 하나씩 씁니다. 끄면 첫 조건을 여는 괄호 뒤에, 닫는 괄호를 마지막 조건 뒤에 둡니다 |
 | `breakLists` | `break-lists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 | `breakArguments` | `break-arguments` | `false` | 줄 너비를 넘는 함수 호출은 바로 인자를 한 줄에 하나씩, `OVER (...)`는 절을 한 줄에 하나씩 나눕니다. 끄면 먼저 괄호 안의 한 줄에 모두 모아 봅니다 |
 | `breakAlias` | `break-alias` | `true` | 별칭이 줄 너비를 넘으면 별칭만 다음 줄로 내립니다. 끄면 별칭은 그대로 두고 앞의 식을 나눕니다 |
@@ -388,6 +403,109 @@ ORDER BY
     a;
 ```
 
+**`breakWhen: false`**
+
+```sql
+-- 기본값
+SELECT
+    CASE
+        WHEN
+            order_status = 'shipped'
+            AND delivered_at IS NOT NULL
+            AND delivered_at < CURRENT_DATE
+        THEN 'done'
+        WHEN order_status = 'new' THEN 'open'
+    END AS state
+FROM
+    orders;
+
+-- breakWhen: false
+SELECT
+    CASE
+        WHEN order_status = 'shipped'
+            AND delivered_at IS NOT NULL
+            AND delivered_at < CURRENT_DATE
+            THEN 'done'
+        WHEN order_status = 'new' THEN 'open'
+    END AS state
+FROM
+    orders;
+```
+
+**`breakThen: true`**
+
+```sql
+-- 기본값
+SELECT
+    CASE
+        WHEN order_status = 'new' THEN 'open'
+        WHEN order_status = 'done' THEN 'closed'
+    END AS state
+FROM
+    orders;
+
+-- breakThen: true
+SELECT
+    CASE
+        WHEN order_status = 'new'
+            THEN 'open'
+        WHEN order_status = 'done'
+            THEN 'closed'
+    END AS state
+FROM
+    orders;
+```
+
+**`breakParentheses: false`**
+
+```sql
+-- 기본값
+SELECT
+    a
+FROM
+    orders
+WHERE
+    order_status = 'open'
+    AND (
+        customer_name LIKE 'kim%'
+        OR customer_name LIKE 'lee%'
+        OR customer_name LIKE 'park%'
+    );
+
+-- breakParentheses: false
+SELECT
+    a
+FROM
+    orders
+WHERE
+    order_status = 'open'
+    AND (customer_name LIKE 'kim%'
+        OR customer_name LIKE 'lee%'
+        OR customer_name LIKE 'park%');
+```
+
+**`addParentheses: false`**
+
+```sql
+-- 기본값
+SELECT
+    a
+FROM
+    t
+WHERE
+    x = 1
+    OR (y = 2 AND z = 3);
+
+-- addParentheses: false
+SELECT
+    a
+FROM
+    t
+WHERE
+    x = 1
+    OR y = 2 AND z = 3;
+```
+
 **`breakArguments: true`**
 
 ```sql
@@ -454,7 +572,7 @@ RETURNS INTEGER
 RETURN x + 1;
 ```
 
-### 긴 함수 호출
+### 긴 함수 호출과 조건
 
 긴 함수 호출은 덜 나누는 방법부터 차례로 시도합니다.
 
@@ -481,7 +599,7 @@ FROM
     orders;
 ```
 
-`CASE`에서 `WHEN ... THEN ...`이 한 줄에 들어가지 않으면 먼저 `THEN` 앞에서 나누고, 그래도 넘치는 쪽만 괄호 안을 나눕니다. `WHEN` 쪽 괄호가 나뉘면 `THEN`은 닫는 괄호 뒤에 붙입니다.
+`CASE`에서 `WHEN ... THEN ...`이 한 줄에 들어가지 않으면 먼저 `THEN` 앞에서 나누고, 그래도 넘치는 쪽만 괄호 안을 나눕니다. `WHEN` 쪽 괄호가 나뉘면 `THEN`은 닫는 괄호 뒤에 붙입니다. `AND`, `OR`로 이어지는 긴 조건은 `WHERE`처럼 `WHEN` 아래에 한 줄에 하나씩 씁니다.
 
 ```sql
 SELECT
@@ -491,6 +609,11 @@ SELECT
         WHEN regexp_like(
             phone_number, '^(02|0[3-6][1-5])-[0-9]{3,4}-[0-9]{4}(-[0-9]{1,4})?$'
         ) THEN 'office'
+        WHEN
+            phone_number IS NULL
+            AND home_phone_number IS NOT NULL
+            AND country_code = 'KR'
+        THEN 'home'
         ELSE 'unknown'
     END AS masked_phone_number
 FROM

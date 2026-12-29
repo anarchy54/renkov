@@ -27,8 +27,10 @@ test("settings have the same defaults everywhere", () => {
   const dbeaver = read("dbeaver/src/main/java/renkov/Setting.java");
   const readme = read("README.md");
   const texts = ["package.nls.json", "package.nls.ko.json"].map((f) => JSON.parse(read(`vscode/${f}`)));
+  const long = Array(6).fill("a_long_name = 'value'").join(" and ");
   const sql = `with a as (select (select 1) x, count(*), case when a then 1 end, a_long_name(${"abcdefghi, ".repeat(5)}12),
     f(a) as ${"long".repeat(18)} from t join u on a = b where a = 1 and b in (${"1, ".repeat(40)}1) group by 1 having a and b)
+    , b as (select case when ${long} then 1 when a or b and c then 2 end from t where a != 1 and (${long}))
     select 1; values (1), (2); create table t (a int) with (a = 1); update t set a = 1 where a;
     select a from t pivot (sum(a) for b in (1)); create function f() returns int return 1`;
   const options = {};
