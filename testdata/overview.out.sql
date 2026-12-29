@@ -93,10 +93,10 @@ WHEN NOT MATCHED THEN
 
 WITH
     FUNCTION f(x INT)
-    RETURNS INT
+        RETURNS INT
         RETURN x * 2,
     FUNCTION g(n BIGINT)
-    RETURNS BIGINT
+        RETURNS BIGINT
         BEGIN
             DECLARE a, b BIGINT DEFAULT 1;
             IF n <= 2 THEN
@@ -124,10 +124,10 @@ WHERE
     AND b = 2;
 
 CREATE FUNCTION p(x INT)
-RETURNS INT
-LANGUAGE python
-WITH (handler = 'h')
-AS $$
+    RETURNS INT
+    LANGUAGE python
+    WITH (handler = 'h')
+    AS $$
 def h(x):
     return x
 $$;

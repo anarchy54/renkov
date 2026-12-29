@@ -291,19 +291,19 @@ fn statements_without_semicolon() {
 fn function_bodies() {
     assert_eq!(
         fmt("create function f() returns date\n-- c\nreturn date '2026-12-31'"),
-        "CREATE FUNCTION f()\nRETURNS DATE\n    -- c\n    RETURN DATE '2026-12-31'"
+        "CREATE FUNCTION f()\n    RETURNS DATE\n    -- c\n    RETURN DATE '2026-12-31'"
     );
     assert_eq!(
         fmt("create function f() returns int begin return 1; end"),
-        "CREATE FUNCTION f()\nRETURNS INT\n    BEGIN\n        RETURN 1;\n    END"
+        "CREATE FUNCTION f()\n    RETURNS INT\n    BEGIN\n        RETURN 1;\n    END"
     );
     assert_eq!(
         fmt("with function f() returns int return 1 select f()"),
-        "WITH\n    FUNCTION f()\n    RETURNS INT\n        RETURN 1\nSELECT\n    f()"
+        "WITH\n    FUNCTION f()\n        RETURNS INT\n        RETURN 1\nSELECT\n    f()"
     );
     assert_eq!(
         fmt("create function f() returns int\n-- renkov: ignore\nbegin return   1; end;"),
-        "CREATE FUNCTION f()\nRETURNS INT\n    -- renkov: ignore\nbegin return   1; end;"
+        "CREATE FUNCTION f()\n    RETURNS INT\n    -- renkov: ignore\nbegin return   1; end;"
     );
 }
 

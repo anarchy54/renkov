@@ -3460,6 +3460,7 @@ impl<'a> Parser<'a> {
         self.expect(FUNCTION)?;
         self.sp_qualified_name()?;
         self.function_parameters()?;
+        self.push(Cmd::Indent);
         self.push(Cmd::Hard);
         self.expect(RETURNS)?;
         self.sp();
@@ -3510,9 +3511,9 @@ impl<'a> Parser<'a> {
                 return Err("$$");
             }
             self.raw();
+            self.push(Cmd::Dedent);
             return Ok(());
         }
-        self.push(Cmd::Indent);
         self.push(Cmd::Hard);
         let unit = self.claim();
         self.control_statement()?;
