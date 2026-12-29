@@ -103,7 +103,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-      # DBeaver installs from https://raw.githubusercontent.com/anarchy54/renkov-dbeaver/main/
+      # DBeaver installs from https://anarchy54.github.io/renkov-dbeaver/
       - name: Update the DBeaver install address
         run: |
           mkdir -p ~/.ssh
