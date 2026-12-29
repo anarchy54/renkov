@@ -713,12 +713,26 @@ fn view_with_wrong_properties() {
     assert_eq!(format(sql, &plain()).problems.len(), 1);
 }
 
+/// The scripts for the tests below: the statements in testdata, or those of the file CORPUS,
+/// which are separated by NUL (see tools/verify).
+fn corpus() -> Vec<String> {
+    if let Ok(path) = std::env::var("CORPUS") {
+        return std::fs::read_to_string(path).unwrap().split('\0').map(str::to_owned).collect();
+    }
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata");
+    let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    files.sort();
+    let files = files.iter().filter(|p| p.to_str().unwrap().ends_with(".in.sql"));
+    let text = files.map(|p| std::fs::read_to_string(p).unwrap().replace("\r\n", "\n") + "\n");
+    // Not at every semicolon, because functions contain some as well.
+    text.flat_map(|t| t.split(";\n\n").filter(|s| s.contains(' ')).map(str::to_owned).collect::<Vec<_>>()).collect()
+}
+
 /// Tokens are left out or replaced by others. Formatting has to come to an end.
 #[test]
-#[ignore]
 fn fuzz_tokens() {
-    let text = std::fs::read_to_string(std::env::var("CORPUS").unwrap()).unwrap();
-    let scripts: Vec<&str> = text.split('\0').filter(|s| s.len() < 2000).collect();
+    let text = corpus();
+    let scripts: Vec<&str> = text.iter().map(String::as_str).filter(|s| s.len() < 2000).collect();
     let mut words: Vec<&str> = scripts.iter().flat_map(|s| s.split_whitespace()).filter(|w| w.len() < 20).collect();
     words.sort_unstable();
     words.dedup();
@@ -743,12 +757,9 @@ fn fuzz_tokens() {
 }
 
 /// Directives in random places neither break anything nor touch ignored text.
-/// CORPUS is a file with scripts separated by NUL, see tools/verify.
 #[test]
-#[ignore]
 fn fuzz_directives() {
-    let text = std::fs::read_to_string(std::env::var("CORPUS").unwrap()).unwrap();
-    let scripts: Vec<&str> = text.split('\0').collect();
+    let scripts = corpus();
     // For example OPTIONS="break-with=false break-on=true"
     // The tokens are compared, so types keep their names.
     let mut opts = Options { full_type_names: false, ..plain() };
@@ -756,15 +767,16 @@ fn fuzz_directives() {
         let (name, value) = option.split_once('=').unwrap();
         opts.set(name, value).unwrap();
     }
+    let rounds = if std::env::var_os("CORPUS").is_some() { 20000 } else { 3000 };
     let mut seed = 1u64;
     let mut random = |n: usize| {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (seed >> 33) as usize % n
     };
-    for round in 0..20000 {
+    for round in 0..rounds {
         let mut sql = String::new();
         for _ in 0..3 {
-            sql += scripts[random(scripts.len())];
+            sql += &scripts[random(scripts.len())];
             sql += [";\n", "\n;", ";", ";\n\n"][random(4)];
         }
         for _ in 0..random(4) {
@@ -980,6 +992,39 @@ fn comments_stay_with_their_part() {
     let options = Options::default();
     assert_eq!(format("select 1\n\n  -- c\n\nselect 2", &options).text, two);
     assert_eq!(format(two, &options).text, two);
+}
+
+#[test]
+fn ignored_from_within_a_line() {
+    for sql in ["/* renkov: ignore-start */  select   1", "/* renkov: ignore-start */ select   1 /* renkov: ignore-end */"] {
+        assert_eq!(fmt(sql), sql);
+        assert_eq!(fmt(&format!("select 0;\n{sql}")), format!("SELECT\n    0;\n\n{sql}"));
+    }
+    assert_eq!(fmt("select 1;\n{% endif %} {% endif %}"), "SELECT\n    1;\n{% endif %} {% endif %}");
+}
+
+#[test]
+fn brackets_on_continued_lines() {
+    let long = |sql: &str| with(sql, &[("line-width", "30")]);
+    assert_eq!(
+        long("select a where first_column || second_column || c in (select 1)"),
+        "SELECT\n    a\nWHERE\n    first_column\n        || second_column\n        || c IN (\n            SELECT\n                1\n        )"
+    );
+    assert_eq!(
+        with("create table t (a array<row(first_column int, b int)>)", &[("line-width", "30"), ("full-type-names", "false")]),
+        "CREATE TABLE t (\n    a ARRAY<\n        ROW(\n            first_column INT,\n            b INT\n        )\n    >\n)"
+    );
+}
+
+#[test]
+fn long_roles_and_merge_target() {
+    let long = |sql: &str| with(sql, &[("line-width", "30")]);
+    assert_eq!(
+        long("grant a to user first_user, role second_role, c"),
+        "GRANT a\n    TO USER first_user,\n    ROLE second_role, c"
+    );
+    assert!(long("merge into some_long_table_name as target using s on a = b when matched then delete")
+        .starts_with("MERGE INTO some_long_table_name\n    AS target\nUSING s"));
 }
 
 #[test]

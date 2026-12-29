@@ -1,5 +1,44 @@
 # 변경 기록
 
+## 0.7.6 (2026-12-30)
+
+### 수정
+- 0.7.5에서 `/* renkov: ignore-start */` 뒤 같은 줄에 SQL이 있으면 주석의 마지막 `/`가 지워지던 문제를 고쳤습니다. 이 형태를 쓴다면 꼭 업데이트하세요.
+- `a || b IN (SELECT ...)`가 `||` 앞에서 나뉠 때 서브쿼리와 닫는 괄호의 들여쓰기를 맞췄습니다. 이어진 줄에서 열리는 다른 괄호도 같습니다.
+- `fullTypeNames`를 껐을 때 긴 `ARRAY<ROW(...)>`, `MAP<...>`의 들여쓰기를 맞췄습니다.
+- `GRANT`, `REVOKE`의 역할 목록이 `lineWidth`를 넘으면 줄을 나눕니다.
+- `MERGE INTO 테이블 AS 별칭`이 `lineWidth`를 넘으면 별칭을 다음 줄에 씁니다.
+- 테이블 함수의 `COPARTITION`에 긴 목록이 여러 개일 때 들여쓰기를 맞췄습니다.
+
+### 예시
+```sql
+-- 전
+WHERE
+    first_very_long_column_name_here
+        || another_long_column_name_that_is_long
+        || x IN (
+        SELECT
+            b
+        FROM
+            u
+    )
+
+-- 후
+WHERE
+    first_very_long_column_name_here
+        || another_long_column_name_that_is_long
+        || x IN (
+            SELECT
+                b
+            FROM
+                u
+        )
+```
+
+### 검증
+- 코드를 바꿀 때마다 무작위 SQL을 포맷해 Trino 파서로 전후를 비교하고, 두 번 포맷한 결과와 모양을 확인하는 검사를 GitHub Actions에 넣었습니다. 주석, 템플릿, 설정 조합도 섞습니다.
+- 이 검사는 0.7.3의 템플릿 버그와 0.7.5에서 고친 태그 들여쓰기 버그를 찾아냅니다.
+
 ## 0.7.5 (2026-12-30)
 
 ### 수정

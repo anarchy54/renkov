@@ -878,7 +878,17 @@ mvn -f dbeaver/pom.xml package && python3 dbeaver/package.py   # JDK 11 이상
 
 ### Trino 공식 파서로 검증하기
 
-`tools/verify`는 Trino 저장소의 문서와 테스트에서 SQL을 모으고, 포맷 전후의 구문 트리가 같은지 Trino 공식 파서로 확인합니다. JDK 25와 Maven이 필요합니다.
+Trino 문법에서 만든 무작위 SQL에 주석, `-- renkov:` 주석, 템플릿과 설정을 섞어 포맷하고 다음을 확인합니다. 코드를 바꿀 때마다 GitHub Actions에서도 돕니다. JDK 25, Maven과 Python 3이 필요합니다.
+
+- 포맷 전후의 구문 트리가 같은지. `{% if %}`는 조건이 참일 때와 거짓일 때를 모두 봅니다.
+- 두 번 포맷해도 결과가 같은지
+- 괄호와 템플릿 태그의 위치, 줄 너비, 빈 줄, 줄 끝 공백 같은 모양이 맞는지
+
+```sh
+tools/verify/random.sh        # 다른 SQL로 돌리려면 tools/verify/random.sh 4 5 6
+```
+
+`tools/verify/run.sh`는 Trino 저장소의 문서와 테스트에서 SQL을 모으고, 포맷 전후의 구문 트리가 같은지 Trino 공식 파서로 확인합니다.
 
 ```sh
 tools/verify/run.sh path/to/trino
