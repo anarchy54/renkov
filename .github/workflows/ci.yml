@@ -103,22 +103,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-      # DBeaver installs from https://anarchy54.github.io/renkov-dbeaver/
-      - name: Update the DBeaver install address
-        run: |
-          mkdir -p ~/.ssh
-          gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
-          (umask 077 && printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > key)
-          export GIT_SSH_COMMAND="ssh -i $PWD/key"
-          git clone -q --depth 1 git@github.com:anarchy54/renkov-dbeaver.git site
-          cd site
-          rm -r plugins features
-          unzip -qo ../dbeaver/renkov-dbeaver.zip
-          git add -A
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
-          git diff --cached --quiet || git commit -qm "renkov $GITHUB_REF_NAME"
-          git push -q
-        env:
-          DEPLOY_KEY: ${{ secrets.DBEAVER_DEPLOY_KEY }}
-          GH_TOKEN: ${{ github.token }}
