@@ -50,8 +50,10 @@ pub enum Cmd {
     /// end with `OVER (..)` or the like, `tail` is the parenthesis, else 0.
     Wrap { end: u32, tail: u32 },
     WrapEnd,
-    /// Like `Wrap`, but breaks exactly if the group closed just before was broken.
-    Follow,
+    /// Like `Wrap`, but breaks if the group closed just before was broken, or if what is up
+    /// to `end` could be on one line, but not on this one. It stays behind a parenthesis
+    /// that is closed at the start of the line, like in `) THEN 1`.
+    Follow { end: u32 },
     Indent,
     Dedent,
 }
@@ -102,7 +104,7 @@ pub fn flat_width(cmds: &[Cmd], src: &Source) -> Option<u32> {
             }
             Cmd::As => 2,
             Cmd::Pad(n) => n,
-            Cmd::Space | Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } | Cmd::Follow => 1,
+            Cmd::Space | Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } | Cmd::Follow { .. } => 1,
             Cmd::Hard | Cmd::Blank | Cmd::Own(_) | Cmd::Trail(_) | Cmd::Raw(..) | Cmd::Group { force: true, .. } => {
                 return None
             }
@@ -177,6 +179,8 @@ struct Out<'o> {
     col: u32,
     /// Indentation level to write before the next text.
     bol: Option<u32>,
+    /// Indentation level of the current line and the offset of its text.
+    line: (u32, usize),
     newline: &'static [u8],
     opts: &'o Options,
 }
@@ -193,6 +197,7 @@ impl Out<'_> {
             } else {
                 self.buf.resize(self.buf.len() + self.indent_width(level) as usize, b' ');
             }
+            self.line = (level, self.buf.len());
         }
     }
 
@@ -211,6 +216,11 @@ impl Out<'_> {
         } else {
             self.col += text_width(s);
         }
+    }
+
+    /// Does the line start with a parenthesis that closes something from `level`?
+    fn behind_closing(&self, level: u32) -> bool {
+        self.line.0 == level && matches!(self.buf.get(self.line.1), Some(b')' | b']'))
     }
 
     fn space(&mut self) {
@@ -264,7 +274,7 @@ impl Printer {
                 }
                 Cmd::Pad(n) => w += n,
                 Cmd::As => w += 2,
-                Cmd::Space | Cmd::Follow => w += 1,
+                Cmd::Space | Cmd::Follow { .. } => w += 1,
                 Cmd::Line | Cmd::Pack | Cmd::Wrap { .. } => {
                     w += 1;
                     last = i as u32;
@@ -296,7 +306,7 @@ impl Printer {
             }
             self.next_break[i] = next;
             // Inside of a broken group, `Follow` behind it is a line break.
-            if cmds[i] == Cmd::GroupEnd && cmds.get(i + 1) == Some(&Cmd::Follow) {
+            if cmds[i] == Cmd::GroupEnd && matches!(cmds.get(i + 1), Some(Cmd::Follow { .. })) {
                 next = i as u32;
             }
             match cmds[i] {
@@ -354,7 +364,7 @@ impl Printer {
         self.pending.clear();
         let max = opts.line_width;
         let mut level = 0u32;
-        let mut out = Out { buf, col: 0, bol: Some(0), newline, opts };
+        let mut out = Out { buf, col: 0, bol: Some(0), line: (0, 0), newline, opts };
         // Whether the innermost group is broken.
         let mut broken = true;
         let mut last_broken = false;
@@ -469,8 +479,13 @@ impl Printer {
                     broken = self.modes.pop().unwrap_or(true);
                     false
                 }
-                Cmd::Follow => {
-                    let b = broken && (last_broken || !self.pending.is_empty());
+                Cmd::Follow { end } => {
+                    let end = end as usize;
+                    let b = broken
+                        && (!self.pending.is_empty()
+                            || !out.behind_closing(level)
+                                && (last_broken
+                                    || !self.must_break(i, end) && out.col + self.span(i, end) > max));
                     self.wraps.push(b);
                     if b {
                         level += 1;

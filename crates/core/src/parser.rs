@@ -341,7 +341,7 @@ impl<'a> Parser<'a> {
                     groups.push(i);
                     continue;
                 }
-                Cmd::Wrap { .. } | Cmd::Follow => {
+                Cmd::Wrap { .. } | Cmd::Follow { .. } => {
                     wraps.push(i);
                     continue;
                 }
@@ -371,7 +371,7 @@ impl<'a> Parser<'a> {
                 break;
             }
             match self.cmds[i] {
-                Cmd::Wrap { .. } | Cmd::Follow => depth += 1,
+                Cmd::Wrap { .. } | Cmd::Follow { .. } => depth += 1,
                 Cmd::WrapEnd if depth > 0 => depth -= 1,
                 Cmd::WrapEnd => {
                     self.cmds[i] = Cmd::Nop;
@@ -1456,10 +1456,11 @@ impl<'a> Parser<'a> {
             self.key();
             self.sp_expr()?;
             self.close(when, false);
-            self.push(Cmd::Follow);
+            let then = self.push(Cmd::Nop);
             self.expect(THEN)?;
             self.sp_expr()?;
-            self.push(Cmd::WrapEnd);
+            let end = self.push(Cmd::WrapEnd) as u32;
+            self.cmds[then] = Cmd::Follow { end };
             self.keep(unit);
         }
         if n == 0 {

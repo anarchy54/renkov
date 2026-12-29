@@ -481,6 +481,22 @@ FROM
     orders;
 ```
 
+`CASE`에서 `WHEN ... THEN ...`이 한 줄에 들어가지 않으면 먼저 `THEN` 앞에서 나누고, 그래도 넘치는 쪽만 괄호 안을 나눕니다. `WHEN` 쪽 괄호가 나뉘면 `THEN`은 닫는 괄호 뒤에 붙입니다.
+
+```sql
+SELECT
+    CASE
+        WHEN regexp_like(phone_number, '^01[016789]-[0-9]{3,4}-[0-9]{4}$')
+            THEN regexp_replace(phone_number, '-[0-9]{3,4}-', '-****-')
+        WHEN regexp_like(
+            phone_number, '^(02|0[3-6][1-5])-[0-9]{3,4}-[0-9]{4}(-[0-9]{1,4})?$'
+        ) THEN 'office'
+        ELSE 'unknown'
+    END AS masked_phone_number
+FROM
+    customers;
+```
+
 ## 명령줄
 
 ```sh

@@ -212,6 +212,45 @@ fn filled_lists_keep_items_together() {
     );
 }
 
+/// Long branches of CASE break in front of THEN first, but THEN stays behind a closing
+/// parenthesis.
+#[test]
+fn long_case_branches() {
+    let (mid, long) = (format!("'{}'", "m".repeat(40)), format!("'{}'", "x".repeat(90)));
+    let case = |case: &str| {
+        let text = fmt(&format!("select {case} end"));
+        text.strip_prefix("SELECT\n    CASE").and_then(|t| t.strip_suffix("\n    END")).unwrap().to_owned()
+    };
+    assert_eq!(case("case when f(a, 1) then g(a, 2)"), "\n        WHEN f(a, 1) THEN g(a, 2)");
+    let call = |name: &str, indent: &str| format!("{name}(\n{indent}    a,\n{indent}    {long}\n{indent})");
+    let (outer, inner) = (" ".repeat(8), " ".repeat(12));
+    for start in ["", " x"] {
+        assert_eq!(
+            case(&format!("case{start} when f(a, {mid}) then g(a, {mid}) else g(b, {mid})")),
+            format!("{start}\n        WHEN f(a, {mid})\n            THEN g(a, {mid})\n        ELSE g(b, {mid})")
+        );
+        assert_eq!(
+            case(&format!("case{start} when f(a, {long}) then g(a, {long}) else h(a, {long})")),
+            format!(
+                "{start}\n        WHEN {} THEN {}\n        ELSE {}",
+                call("f", &outer),
+                call("g", &outer),
+                call("h", &outer)
+            )
+        );
+    }
+    // Only the side that is too long is broken.
+    assert_eq!(
+        case(&format!("case when a then g(a, {long})")),
+        format!("\n        WHEN a\n            THEN {}", call("g", &inner))
+    );
+    // Not behind a parenthesis that belongs to one of several conditions.
+    assert_eq!(
+        case(&format!("case when b and f(a, {long}) then 1")),
+        format!("\n        WHEN b\n            AND {}\n            THEN 1", call("f", &inner))
+    );
+}
+
 #[test]
 fn short_clauses_and_missing_as() {
     let sql = "select case when a then 1 end x from t u where a having b";
