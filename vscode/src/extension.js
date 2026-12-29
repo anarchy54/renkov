@@ -46,7 +46,7 @@ function activate(context) {
         "break-select": config.get("breakSelect", true),
         "break-from": config.get("breakFrom", true),
         "break-on": config.get("breakOn", false),
-        "on-style": config.get("onStyle", "trailing"),
+        "on-style": config.get("onStyle", "leading"),
         "break-where": config.get("breakWhere", true),
         "break-conditions": config.get("breakConditions", true),
         "break-group-by": config.get("breakGroupBy", false),

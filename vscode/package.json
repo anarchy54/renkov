@@ -189,10 +189,10 @@
           "renkov.onStyle": {
             "type": "string",
             "enum": [
-              "trailing",
-              "leading"
+              "leading",
+              "trailing"
             ],
-            "default": "trailing",
+            "default": "leading",
             "markdownDescription": "%onStyle%",
             "order": 17
           },

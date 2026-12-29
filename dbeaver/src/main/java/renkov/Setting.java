@@ -74,7 +74,7 @@ final class Setting {
             flag("break-select", true, "Always break after SELECT", "SELECT 뒤에서 항상 줄바꿈"),
             flag("break-from", true, "Always break after FROM", "FROM 뒤에서 항상 줄바꿈"),
             flag("break-on", false, "Always break at ON", "ON에서 항상 줄바꿈"),
-            choice("on-style", List.of("trailing", "leading"), "trailing", "ON of long joins", "긴 조인의 ON 위치"),
+            choice("on-style", List.of("leading", "trailing"), "leading", "ON of long joins", "긴 조인의 ON 위치"),
             flag("break-where", true, "Always break after WHERE, HAVING", "WHERE, HAVING 뒤에서 항상 줄바꿈"),
             flag("break-conditions", true, "One condition per line (AND, OR)", "AND, OR 조건은 항상 한 줄에 하나씩"),
             flag("break-group-by", false, "Always break after GROUP BY, ORDER BY", "GROUP BY, ORDER BY 뒤에서 항상 줄바꿈"),

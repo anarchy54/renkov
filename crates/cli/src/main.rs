@@ -21,8 +21,8 @@ Statements that cannot be parsed are left as they are and reported on stderr.
       --type-case CASE           upper (default), lower or preserve
       --function-case CASE       upper, lower (default) or preserve
       --comma-style STYLE        trailing (default) or leading
-      --on-style STYLE           break long joins after ON: trailing (default), or in
-                                 front of it: leading
+      --on-style STYLE           break long joins in front of ON: leading (default), or
+                                 after it: trailing
       --then-style STYLE         THEN of long branches of CASE on the next line, one
                                  level deeper: indented (default), or below WHEN:
                                  aligned; or behind the condition: trailing

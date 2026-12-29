@@ -21,7 +21,7 @@
   "breakSelect": "컬럼이 하나여도 `SELECT` 아래 줄에 씁니다.",
   "breakFrom": "테이블이 하나여도 `FROM` 아래 줄에 씁니다.",
   "breakOn": "짧아도 `ON`에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가는 조건 하나는 `JOIN`과 같은 줄에 둡니다.",
-  "onStyle": "나뉘는 `JOIN ... ON 조건`을 `ON` 뒤(`trailing`) 또는 `ON` 앞(`leading`)에서 나눕니다. `trailing`은 조건을 모두 `ON` 아래 줄에 쓰고, `leading`은 `ON`과 첫 조건을 함께 `JOIN` 아래 줄에 씁니다. `MERGE`의 `ON`도 같습니다.",
+  "onStyle": "나뉘는 `JOIN ... ON 조건`을 `ON` 앞(`leading`) 또는 `ON` 뒤(`trailing`)에서 나눕니다. `leading`은 `ON`과 첫 조건을 함께 `JOIN` 아래 줄에 쓰고, `trailing`은 조건을 모두 `ON` 아래 줄에 씁니다. `MERGE`의 `ON`도 같습니다.",
   "breakWhere": "조건이 짧아도 `WHERE`와 `HAVING` 아래 줄에 씁니다.",
   "breakConditions": "`WHERE`, `HAVING`, `ON`에서 `AND`, `OR`로 이어지는 조건을 짧아도 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다.",
   "breakGroupBy": "`GROUP BY`와 `ORDER BY`의 항목을 항상 아래 줄에 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다.",

@@ -19,8 +19,8 @@ WITH
             count(*) FILTER (WHERE x > 1) AS cnt
         FROM
             t
-            LEFT JOIN u ON
-                t.id = u.id
+            LEFT JOIN u
+                ON t.id = u.id
                 AND u.dt = DATE '2024-01-01'
         WHERE
             1 = 1
@@ -182,18 +182,18 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 
 **2. 나머지는 줄 너비를 넘을 때만 나눕니다.** 나눌 때의 모양은 1번과 같습니다. 키워드에서 줄을 끝내고 내용을 아래에 들여 씁니다.
 
-- 절: `GROUP BY`와 `ORDER BY`(`breakGroupBy`), 조건이 하나인 `ON`(`breakOn`, `onStyle`), 함수의 `RETURN`(`breakReturn`), `SET SESSION`
+- 절: `GROUP BY`와 `ORDER BY`(`breakGroupBy`), 함수의 `RETURN`(`breakReturn`), `SET SESSION`
 - `WHEN`, `IF`, `FILTER` 등에서 `AND`, `OR`로 이어지는 조건(`breakWhen`)
 
-**3. 괄호는 줄 끝에서 열고, 연 줄과 같은 위치에서 닫습니다.** 그 사이의 내용은 한 단계 들여 쓰고, 뒤에 이어지는 `AS`, `ON`, `OVER`와 `IF` 문의 `THEN`은 닫는 괄호와 같은 줄에 둡니다.
+**3. 괄호는 줄 끝에서 열고, 연 줄과 같은 위치에서 닫습니다.** 그 사이의 내용은 한 단계 들여 쓰고, 뒤에 이어지는 `AS`, `OVER`와 `IF` 문의 `THEN`은 닫는 괄호와 같은 줄에 둡니다.
 
 - 함수 호출, `OVER (...)`, `FILTER (...)`(`breakArguments`), `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), 괄호로 묶은 조건(`breakParentheses`), 컬럼 정의 안의 `WITH (...)`, 이름만 있는 컬럼 목록
 - `DECIMAL(38, 0)` 같은 타입은 나누지 않습니다.
 
-**4. 식의 중간에서 나눌 때는 이어지는 말을 다음 줄 맨 앞에 들여 씁니다.**
+**4. 식이나 조인의 중간에서 나눌 때는 이어지는 말을 다음 줄 맨 앞에 들여 씁니다.**
 
 - `AND`, `OR`, `+`, `||`, `=` 같은 연산자, `BETWEEN`, `LIKE`
-- `CASE` 식의 `THEN`(`breakThen`, `thenStyle`)
+- `CASE` 식의 `THEN`(`breakThen`, `thenStyle`), `JOIN`과 `MERGE`의 `ON`(`breakOn`, `onStyle`)
 - 별칭의 `AS`(`breakAlias`)
 - 긴 컬럼 정의의 `COMMENT`, 긴 `ALTER TABLE`·`COMMENT ON`·`GRANT`의 뒷부분
 
@@ -246,7 +246,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `breakSelect` | `break-select` | `true` | 컬럼이 하나여도 `SELECT` 아래 줄에 씁니다 |
 | `breakFrom` | `break-from` | `true` | 테이블이 하나여도 `FROM` 아래 줄에 씁니다 |
 | `breakOn` | `break-on` | `false` | 짧아도 `ON`에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가는 조건 하나는 `JOIN`과 같은 줄에 둡니다 |
-| `onStyle` | `on-style` | `trailing` | 나뉘는 `JOIN ... ON 조건`을 `ON` 뒤(`trailing`) 또는 `ON` 앞(`leading`)에서 나눕니다. `trailing`은 조건을 모두 `ON` 아래 줄에 쓰고, `leading`은 `ON`과 첫 조건을 함께 `JOIN` 아래 줄에 씁니다. `MERGE`의 `ON`도 같습니다 |
+| `onStyle` | `on-style` | `leading` | 나뉘는 `JOIN ... ON 조건`을 `ON` 앞(`leading`) 또는 `ON` 뒤(`trailing`)에서 나눕니다. `leading`은 `ON`과 첫 조건을 함께 `JOIN` 아래 줄에 쓰고, `trailing`은 조건을 모두 `ON` 아래 줄에 씁니다. `MERGE`의 `ON`도 같습니다 |
 | `breakWhere` | `break-where` | `true` | 조건이 짧아도 `WHERE`와 `HAVING` 아래 줄에 씁니다 |
 | `breakConditions` | `break-conditions` | `true` | `WHERE`, `HAVING`, `ON`에서 `AND`, `OR`로 이어지는 조건을 짧아도 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
 | `breakGroupBy` | `break-group-by` | `false` | `GROUP BY`와 `ORDER BY`의 항목을 항상 아래 줄에 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
@@ -364,8 +364,8 @@ SELECT
     a
 FROM
     t
-    JOIN u ON
-        t.a = u.a
+    JOIN u
+        ON t.a = u.a
         AND t.b = u.b
 WHERE
     a = 1
@@ -396,11 +396,11 @@ SELECT
     a
 FROM
     t
-    JOIN u ON
-        t.a = u.a;
+    JOIN u
+        ON t.a = u.a;
 ```
 
-**`onStyle: leading`**
+**`onStyle: trailing`**
 
 ```sql
 -- 기본값
@@ -408,17 +408,17 @@ SELECT
     a
 FROM
     t
-    JOIN u ON
-        t.a = u.a
+    JOIN u
+        ON t.a = u.a
         AND t.b = u.b;
 
--- onStyle: leading
+-- onStyle: trailing
 SELECT
     a
 FROM
     t
-    JOIN u
-        ON t.a = u.a
+    JOIN u ON
+        t.a = u.a
         AND t.b = u.b;
 ```
 

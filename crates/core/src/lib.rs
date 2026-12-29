@@ -158,7 +158,7 @@ impl Default for Options {
             break_when: true,
             break_then: false,
             then_style: ThenStyle::Indented,
-            on_style: BreakStyle::Trailing,
+            on_style: BreakStyle::Leading,
             break_return: true,
             break_merge: true,
             break_parentheses: true,

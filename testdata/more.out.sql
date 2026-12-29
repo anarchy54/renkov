@@ -283,11 +283,12 @@ SELECT
     *
 FROM
     t1
-    JOIN t2 ON
-        t1.customer_full_name_long_long = t2.customer_full_name_long_long_long_
+    JOIN t2
+        ON t1.customer_full_name_long_long
+            = t2.customer_full_name_long_long_long_
     JOIN t3 ON t1.a = t3.a
-    JOIN t4 ON
-        t1.customer_full_name_long_long_long_long
+    JOIN t4
+        ON t1.customer_full_name_long_long_long_long
             = t4.customer_full_name_long_long_long_long_long;
 
 SELECT
@@ -297,8 +298,8 @@ FROM
     JOIN (
         SELECT
             1
-    ) AS u ON
-        t.a IN (
+    ) AS u
+        ON t.a IN (
             SELECT
                 1
         );

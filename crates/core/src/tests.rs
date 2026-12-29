@@ -116,8 +116,8 @@ fn break_options() {
     on("select a from t order by a", "break-group-by", "ORDER BY\n    a");
     off("select a from t where a = 1 and b = 2", "break-conditions", "WHERE\n    a = 1 AND b = 2");
     off("select a from t join u on t.a = u.a and t.b = u.b", "break-conditions", "JOIN u ON t.a = u.a AND t.b = u.b");
-    on("select a from t join u on t.a = u.a", "break-on", "    JOIN u ON\n        t.a = u.a");
-    check("select a from t join u on t.a = u.a and b", "on-style", "leading", "    JOIN u\n        ON t.a = u.a\n        AND b");
+    on("select a from t join u on t.a = u.a", "break-on", "    JOIN u\n        ON t.a = u.a");
+    check("select a from t join u on t.a = u.a and b", "on-style", "trailing", "    JOIN u ON\n        t.a = u.a\n        AND b");
     off("merge into t using u on a = b when matched then delete", "break-merge", "WHEN MATCHED THEN DELETE");
     off(
         &format!("create function f() returns int return g({})", "'aaaaaaaaaaaaaaaa', ".repeat(4) + "1"),
