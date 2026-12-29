@@ -288,6 +288,26 @@ fn statements_without_semicolon() {
 }
 
 #[test]
+fn function_bodies() {
+    assert_eq!(
+        fmt("create function f() returns date\n-- c\nreturn date '2026-12-31'"),
+        "CREATE FUNCTION f()\nRETURNS DATE\n    -- c\n    RETURN DATE '2026-12-31'"
+    );
+    assert_eq!(
+        fmt("create function f() returns int begin return 1; end"),
+        "CREATE FUNCTION f()\nRETURNS INT\n    BEGIN\n        RETURN 1;\n    END"
+    );
+    assert_eq!(
+        fmt("with function f() returns int return 1 select f()"),
+        "WITH\n    FUNCTION f()\n    RETURNS INT\n        RETURN 1\nSELECT\n    f()"
+    );
+    assert_eq!(
+        fmt("create function f() returns int\n-- renkov: ignore\nbegin return   1; end;"),
+        "CREATE FUNCTION f()\nRETURNS INT\n    -- renkov: ignore\nbegin return   1; end;"
+    );
+}
+
+#[test]
 fn view_with_wrong_properties() {
     // This did not come to an end once.
     let sql = "create view a with x as select 1";

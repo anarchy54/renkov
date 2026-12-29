@@ -3502,8 +3502,8 @@ impl<'a> Parser<'a> {
                 _ => break,
             }
         }
-        self.push(Cmd::Hard);
         if self.is(AS) {
+            self.push(Cmd::Hard);
             self.key();
             self.sp();
             if self.cur().kind != Kind::Dollar {
@@ -3512,7 +3512,12 @@ impl<'a> Parser<'a> {
             self.raw();
             return Ok(());
         }
+        self.push(Cmd::Indent);
+        self.push(Cmd::Hard);
+        let unit = self.claim();
         self.control_statement()?;
+        self.keep(unit);
+        self.push(Cmd::Dedent);
         Ok(())
     }
 

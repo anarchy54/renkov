@@ -94,21 +94,21 @@ WHEN NOT MATCHED THEN
 WITH
     FUNCTION f(x INT)
     RETURNS INT
-    RETURN x * 2,
+        RETURN x * 2,
     FUNCTION g(n BIGINT)
     RETURNS BIGINT
-    BEGIN
-        DECLARE a, b BIGINT DEFAULT 1;
-        IF n <= 2 THEN
-            RETURN 1;
-        ELSEIF n = 3 THEN
-            SET a = 1;
-        END IF;
-        WHILE n > 2 DO
-            SET n = n - 1;
-        END WHILE;
-        RETURN a;
-    END
+        BEGIN
+            DECLARE a, b BIGINT DEFAULT 1;
+            IF n <= 2 THEN
+                RETURN 1;
+            ELSEIF n = 3 THEN
+                SET a = 1;
+            END IF;
+            WHILE n > 2 DO
+                SET n = n - 1;
+            END WHILE;
+            RETURN a;
+        END
 SELECT
     f(1),
     g(2);
