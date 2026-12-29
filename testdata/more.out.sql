@@ -15,7 +15,7 @@ WHERE
         FROM
             {{ this }}
     )
-{% endif %} LIMIT :lim;
+    {% endif %} LIMIT :lim;
 
 @set x = 1
 

@@ -4,7 +4,7 @@
 //! fit and are broken otherwise), but commands live in one flat vector. All widths
 //! come from prefix sums, so printing is linear in the number of commands.
 
-use crate::lexer::{Comment, Token};
+use crate::lexer::{Comment, Token, NO_TAG};
 use crate::{Case, Options};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,6 +158,8 @@ pub struct Printer {
     /// The `Wrap`s of operators that are all broken, empty if there are none.
     apart: Vec<bool>,
     pending: Vec<u32>,
+    /// Template tags like `{% if x %}` and the indentation level of their lines.
+    tags: Vec<(u32, u32)>,
 }
 
 pub struct Source<'a> {
@@ -407,6 +409,27 @@ impl Printer {
         }
     }
 
+    /// Lines `{% endif %}` and `{% else %}` up with their `{% if %}` if they start a line.
+    #[inline(never)]
+    fn align_tag(&mut self, out: &mut Out, src: &Source, cmds: &[Cmd], k: u32) {
+        let tag = src.comments[k as usize].tag;
+        if tag == k {
+        } else if tag > k && tag != NO_TAG {
+            self.tags.push((k, out.bol.unwrap_or(out.line.0)));
+        } else if out.bol.is_some() {
+            let first = || cmds.iter().find_map(|c| if let Cmd::Tok(k, _) = *c { Some(k) } else { None });
+            let level = match self.tags.iter().rfind(|(i, _)| *i == tag) {
+                Some((_, level)) => *level,
+                // It is in front of the statement.
+                None if tag == NO_TAG => 0,
+                None if first().is_some_and(|t| src.comments[tag as usize].start < src.tokens[t as usize].start) => 0,
+                None => return,
+            };
+            out.bol = Some(level);
+            out.col = out.indent_width(level);
+        }
+    }
+
     #[inline(never)]
     fn flush(&mut self, out: &mut Out, src: &Source, level: u32) {
         for (n, k) in std::mem::take(&mut self.pending).into_iter().enumerate() {
@@ -457,6 +480,7 @@ impl Printer {
         self.wraps.clear();
         self.apart.clear();
         self.pending.clear();
+        self.tags.clear();
         let mut again = false;
         let max = opts.line_width;
         let mut level = 0u32;
@@ -497,6 +521,7 @@ impl Printer {
                     false
                 }
                 Cmd::Inline(k) => {
+                    self.align_tag(&mut out, src, cmds, k);
                     let c = &src.comments[k as usize];
                     out.text(&src.text[c.start as usize..c.end as usize], Case::Preserve);
                     false
@@ -510,6 +535,7 @@ impl Printer {
                         self.flush(&mut out, src, level);
                         out.newline(level);
                     }
+                    self.align_tag(&mut out, src, cmds, k);
                     let c = &src.comments[k as usize];
                     out.text(&src.text[c.start as usize..c.end as usize], Case::Preserve);
                     true
