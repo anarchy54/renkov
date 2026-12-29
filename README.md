@@ -12,20 +12,21 @@ Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(Web
 with a as (select id, count(*) filter (where x>1) cnt from t left join u on t.id=u.id and u.dt = date '2024-01-01' where 1=1 and (x = 1 or y in (1,2,3)) group by 1) select * from a;
 
 -- 후
-WITH a AS (
-    SELECT
-        id,
-        count(*) FILTER (WHERE x > 1) AS cnt
-    FROM
-        t
-        LEFT JOIN u
-            ON t.id = u.id
-            AND u.dt = DATE '2024-01-01'
-    WHERE
-        1 = 1
-        AND (x = 1 OR y IN (1, 2, 3))
-    GROUP BY 1
-)
+WITH
+    a AS (
+        SELECT
+            id,
+            count(*) FILTER (WHERE x > 1) AS cnt
+        FROM
+            t
+            LEFT JOIN u
+                ON t.id = u.id
+                AND u.dt = DATE '2024-01-01'
+        WHERE
+            1 = 1
+            AND (x = 1 OR y IN (1, 2, 3))
+        GROUP BY 1
+    )
 SELECT
     *
 FROM

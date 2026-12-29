@@ -1,49 +1,50 @@
 -- header
 
-WITH a AS (
-    SELECT
-        id,
-        name AS n,
-        count(*) FILTER (WHERE x > 1) AS cnt,
-        sum(
-            CASE
-                WHEN a = 1 AND b = 2 THEN 1
-                WHEN b IS NULL THEN 0
-                ELSE -1
-            END
-        ) OVER (
-            PARTITION BY id
-            ORDER BY ts DESC
-            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-        ) AS s
-    FROM
-        cat.sch.tbl AS t
-        LEFT JOIN other AS o
-            ON t.id = o.id
-            AND o.dt = DATE '2024-01-01'
-    WHERE
-        1 = 1
-        AND (x = 1 OR y IN (1, 2, 3))
-        AND z BETWEEN 1 AND 10 -- trailing
-    GROUP BY 1, 2
-    HAVING
-        count(*) > 1
-),
-b AS (
-    SELECT
-        max(x)
-    FROM
-        t
-    WHERE
-        id IN (
-            SELECT
-                id
-            FROM
-                q
-            WHERE
-                v = 1
-        )
-)
+WITH
+    a AS (
+        SELECT
+            id,
+            name AS n,
+            count(*) FILTER (WHERE x > 1) AS cnt,
+            sum(
+                CASE
+                    WHEN a = 1 AND b = 2 THEN 1
+                    WHEN b IS NULL THEN 0
+                    ELSE -1
+                END
+            ) OVER (
+                PARTITION BY id
+                ORDER BY ts DESC
+                ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+            ) AS s
+        FROM
+            cat.sch.tbl AS t
+            LEFT JOIN other AS o
+                ON t.id = o.id
+                AND o.dt = DATE '2024-01-01'
+        WHERE
+            1 = 1
+            AND (x = 1 OR y IN (1, 2, 3))
+            AND z BETWEEN 1 AND 10 -- trailing
+        GROUP BY 1, 2
+        HAVING
+            count(*) > 1
+    ),
+    b AS (
+        SELECT
+            max(x)
+        FROM
+            t
+        WHERE
+            id IN (
+                SELECT
+                    id
+                FROM
+                    q
+                WHERE
+                    v = 1
+            )
+    )
 SELECT DISTINCT
     a.*,
     b.x AS "한글 별칭", -- the b column

@@ -196,7 +196,7 @@ fn ignore_parts_of_statements() {
     );
     one(
         "with\n-- renkov: ignore\na as (select  1), b as (\n-- renkov: ignore\n  select  2\n) select case\n-- renkov: ignore\n when a  then b else c+1 end",
-        "WITH\n-- renkov: ignore\na as (select  1),\nb AS (\n    -- renkov: ignore\n  select  2\n)\nSELECT\n    CASE\n        \
+        "WITH\n    -- renkov: ignore\na as (select  1),\n    b AS (\n        -- renkov: ignore\n  select  2\n    )\nSELECT\n    CASE\n        \
          -- renkov: ignore\n when a  then b\n        ELSE c + 1\n    END",
     );
     // A region does not have to match columns or conditions.

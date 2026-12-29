@@ -2006,7 +2006,8 @@ impl<'a> Parser<'a> {
         if self.is(RECURSIVE) {
             self.sp_keys(&[RECURSIVE])?;
         }
-        self.sp();
+        self.push(Cmd::Indent);
+        self.push(Cmd::Hard);
         self.list(Sep::Hard, |p| {
             p.name()?;
             if p.op("(") {
@@ -2017,6 +2018,8 @@ impl<'a> Parser<'a> {
             p.sp();
             p.query_in_parens(true)
         })?;
+        self.block_end();
+        self.push(Cmd::Dedent);
         Ok(())
     }
 
