@@ -898,6 +898,74 @@ fn templates_keep_their_meaning() {
 }
 
 #[test]
+fn closing_tags_line_up() {
+    let sql = "\
+WITH
+    a AS (
+        SELECT
+            f(
+                1
+                {% for i in y %}
+                , {{ i }}
+                {% endfor %}
+            )
+            {% if x %}
+            , 2
+            {% elif y %}
+            , 3
+            {%- else -%}
+            , 4
+            {% endif %}
+    )
+    {% if y %}
+    , b AS (
+        SELECT
+            1
+    )
+    {% endif %}
+SELECT
+    a
+FROM
+    a
+    {% if y %}
+    JOIN b ON
+        a.x = b.x
+        {% if z %}
+        AND a.y IN (
+            1
+            {% if z %}
+            , 2
+            {% endif %}
+        )
+        {% endif %}
+    {% endif %}
+{% if x %}
+WHERE
+    a = 1
+    {% if y %}
+    AND b = 2
+    {% endif %}
+{% endif %}
+GROUP BY
+    1
+    {% if x %}
+    , 2
+    {% endif %}
+ORDER BY
+    1
+    {% if x %}
+    , 2
+    {% endif %}";
+    assert_eq!(fmt(sql), sql);
+    let left = sql.lines().map(str::trim_start).collect::<Vec<_>>().join("\n");
+    assert_eq!(fmt(&left), sql);
+    assert_eq!(with(&left, &[("add-semicolon", "true")]), sql);
+    // Tags around statements stay at the margin.
+    let around = "{% macro m() %}\nSELECT\n    a\nFROM\n    t\n{% endmacro %}";
+    assert_eq!(fmt("{% macro m() %}\nselect a from t\n    {% endmacro %}"), around);
+}
+
+#[test]
 fn comments_stay_with_their_part() {
     let joins = "SELECT\n    *\nFROM\n    a\n    JOIN b ON -- b\n        a.x = b.x -- x\n    JOIN c ON a.y = c.y -- c";
     assert_eq!(fmt("select * from a join b -- b\n on a.x = b.x -- x\n join c on a.y = c.y -- c"), joins);

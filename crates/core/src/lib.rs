@@ -637,6 +637,8 @@ impl<'a> Formatter<'a> {
             p.finish();
         } else if !p.at_statement_end() {
             return Err("end of statement");
+        } else {
+            p.closing_tags();
         }
         Ok(())
     }
@@ -689,7 +691,7 @@ impl<'a> Formatter<'a> {
             }
             self.out.extend_from_slice(&self.text[c.start as usize..c.end as usize]);
             own = c.own || c.line;
-            if !own {
+            if !own && (t.kind != Kind::Eof || i + 1 < comments.len()) {
                 self.out.push(b' ');
             }
         }

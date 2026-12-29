@@ -58,6 +58,8 @@ pub struct Parser<'a> {
     pub pos: usize,
     /// Comments below this index have been written.
     pub taken: u32,
+    /// The first comment inside of the statement.
+    first: u32,
     /// Units of the statement with an `ignore` comment above them.
     kept: Vec<Unit>,
     /// `ignore` comments below this index belong to a unit.
@@ -92,6 +94,7 @@ impl<'a> Parser<'a> {
             cmds: Vec::new(),
             pos: 0,
             taken: 0,
+            first: 0,
             kept: Vec::new(),
             claimed: 0,
             condition: None,
@@ -108,6 +111,7 @@ impl<'a> Parser<'a> {
         self.cmds.clear();
         self.pos = pos;
         self.taken = self.tokens[pos].lead.1;
+        self.first = self.taken;
         self.kept.clear();
         self.claimed = self.taken;
         self.condition = None;
@@ -122,6 +126,24 @@ impl<'a> Parser<'a> {
         self.block_end();
         // Comments that are left stay in front of the semicolon.
         self.raw();
+    }
+
+    /// Writes the tags behind the last token that close one of the statement, like
+    /// `{% endif %}`. A text with tags gets no semicolon there.
+    pub fn closing_tags(&mut self) {
+        let comments = self.comments;
+        let to = self.cur().lead.1;
+        let closes = |c: &u32| (self.first..*c).contains(&comments[*c as usize].tag);
+        let Some(last) = (self.taken..to).rev().find(closes) else { return };
+        if (self.taken..last).any(|c| self.directive(c).is_some()) {
+            return;
+        }
+        for c in self.taken..=last {
+            let comment = &comments[c as usize];
+            self.push(if comment.own { Cmd::Hard } else { Cmd::Space });
+            self.push(if comment.line { Cmd::Trail(c) } else { Cmd::Inline(c) });
+        }
+        self.taken = last + 1;
     }
 
     // ---- looking at tokens ----
@@ -864,7 +886,7 @@ impl<'a> Parser<'a> {
         let mut c = from;
         while c < t.lead.1 {
             let comment = &self.comments[c as usize];
-            if !comment.own || !closing && comment.col <= col {
+            if !comment.own || !closing && comment.col <= col || self.is_outer_tag(c) {
                 break;
             }
             if self.directive(c).is_some_and(|d| d.is_ignore()) {
@@ -879,12 +901,19 @@ impl<'a> Parser<'a> {
         c > from
     }
 
+    /// Is comment `c` a tag that does not belong to the block in front of it: one around what
+    /// follows, like `{% if x %}`, or one around the statement?
+    fn is_outer_tag(&self, c: u32) -> bool {
+        let tag = self.comments[c as usize].tag;
+        tag < self.first || tag > c && tag >= self.cur().lead.1
+    }
+
     /// Is there something for `block_end`?
     fn block_comments(&self) -> bool {
         let t = self.cur();
         let from = t.lead.0.max(self.taken);
         let col = if t.kind == Kind::Eof { 0 } else { t.col };
-        from < t.lead.1 && self.comments[from as usize].own && self.comments[from as usize].col > col
+        from < t.lead.1 && self.comments[from as usize].own && self.comments[from as usize].col > col && !self.is_outer_tag(from)
     }
 
     /// `( body )` in a group. The body may be empty.

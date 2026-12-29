@@ -59,12 +59,52 @@ pub struct Comment {
     pub own: bool,
     pub blank_before: bool,
     pub col: u32,
+    /// For `{% if %}` the index of its `{% endif %}`; for that and `{% else %}` the index of
+    /// the `{% if %}`, or `NO_TAG`; likewise for other tags. Else the index of the comment
+    /// itself.
+    pub tag: u32,
 }
+
+/// The text has no opening tag for a closing one.
+pub const NO_TAG: u32 = u32::MAX;
 
 impl Comment {
     /// Is it a template tag like `{% if x %}`, whose place matters?
     pub fn is_tag(&self, text: &[u8]) -> bool {
         text[self.start as usize..].starts_with(b"{%")
+    }
+}
+
+/// The name of a template tag: `if` in `{%- if x %}`.
+fn tag_name(tag: &[u8]) -> &[u8] {
+    let from = 2 + tag[2..].iter().take_while(|b| b.is_ascii_whitespace() || matches!(b, b'-' | b'+')).count();
+    let len = tag[from..].iter().take_while(|b| is_word(**b)).count();
+    &tag[from..from + len]
+}
+
+/// Finds the opening tag for each `{% endif %}` or `{% else %}`.
+fn match_tags(s: &[u8], comments: &mut [Comment]) {
+    let mut open: Vec<(&[u8], usize)> = Vec::new();
+    for i in 0..comments.len() {
+        let c = comments[i];
+        if !c.is_tag(s) {
+            continue;
+        }
+        let name = tag_name(&s[c.start as usize..c.end as usize]);
+        if matches!(name, b"else" | b"elif") {
+            let of = open.iter().rfind(|(n, _)| matches!(*n, b"if" | b"for"));
+            comments[i].tag = of.map_or(NO_TAG, |(_, k)| *k as u32);
+        } else if let Some(name) = name.strip_prefix(b"end") {
+            comments[i].tag = NO_TAG;
+            if let Some(at) = open.iter().rposition(|(n, _)| *n == name) {
+                let k = open[at].1;
+                comments[i].tag = k as u32;
+                comments[k].tag = i as u32;
+                open.truncate(at);
+            }
+        } else {
+            open.push((name, i));
+        }
     }
 }
 
@@ -199,6 +239,7 @@ pub fn lex(s: &[u8]) -> Lexed {
                 own: gap > 0 || tokens.is_empty() && comments.is_empty(),
                 blank_before: gap > 1,
                 col,
+                tag: comments.len() as u32,
             });
             for (k, b) in s[start..e].iter().enumerate() {
                 if *b == b'\n' {
@@ -354,6 +395,7 @@ pub fn lex(s: &[u8]) -> Lexed {
         }
         tokens.push(token);
         if kind == Kind::Eof {
+            match_tags(s, &mut comments);
             return Lexed { tokens, comments };
         }
         for (k, b) in s[start..end].iter().enumerate() {
