@@ -349,8 +349,9 @@ SELECT
     ) AS all_the_products,
     sum(price) OVER (PARTITION BY customer_id)
         / nullif(count(*) OVER (PARTITION BY region_code), 0) AS avg_price_xx,
-    100.0 * sum(price_in_local_currency) / sum(
-        sum(price_in_local_currency)
-    ) OVER (PARTITION BY region) AS pct_of_total
+    100.0 * sum(price_in_local_currency)
+        / sum(sum(price_in_local_currency)) OVER (
+            PARTITION BY region
+        ) AS pct_of_total
 FROM
     t;

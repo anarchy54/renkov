@@ -409,12 +409,19 @@ impl<'a> Parser<'a> {
     }
 
     fn wrap(&mut self) -> usize {
-        self.push(Cmd::Wrap { end: 0 })
+        self.push(Cmd::Wrap { end: 0, tail: 0 })
     }
 
     fn unwrap(&mut self, wrap: usize) {
         let end = self.push(Cmd::WrapEnd) as u32;
-        self.cmds[wrap] = Cmd::Wrap { end };
+        let tail = if self.behind_call_suffix() {
+            let open = self.tokens[self.pos - 1].pair;
+            let inside = self.cmds[wrap..].iter().rposition(|c| matches!(*c, Cmd::Tok(k, _) if k == open));
+            inside.map_or(0, |n| wrap + n)
+        } else {
+            0
+        };
+        self.cmds[wrap] = Cmd::Wrap { end, tail: tail as u32 };
     }
 
     fn write_lead(&mut self, lead: (u32, u32)) {

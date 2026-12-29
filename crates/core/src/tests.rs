@@ -349,6 +349,15 @@ fn long_between() {
 }
 
 #[test]
+fn window_in_calculation() {
+    let long = |sql: &str| with(sql, &[("line-width", "40")]);
+    assert_eq!(
+        long("select 100 * sum(price) / sum(sum(price)) over (partition by region) as pct"),
+        "SELECT\n    100 * sum(price)\n        / sum(sum(price)) OVER (\n            PARTITION BY region\n        ) AS pct"
+    );
+}
+
+#[test]
 fn view_with_wrong_properties() {
     // This did not come to an end once.
     let sql = "create view a with x as select 1";

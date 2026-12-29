@@ -40,8 +40,9 @@ pub enum Cmd {
     /// Start of a group; `end` is the index of its `GroupEnd`.
     Group { end: u32, force: bool },
     GroupEnd,
-    /// Like `Pack` for the commands up to `end`, which are indented after a break.
-    Wrap { end: u32 },
+    /// Like `Pack` for the commands up to `end`, which are indented after a break. If they
+    /// end with `OVER (..)` or the like, `tail` is the parenthesis, else 0.
+    Wrap { end: u32, tail: u32 },
     WrapEnd,
     /// Like `Wrap`, but breaks exactly if the group closed just before was broken.
     Follow,
@@ -407,7 +408,7 @@ impl Printer {
                     }
                     b
                 }
-                Cmd::Wrap { end } => {
+                Cmd::Wrap { end, tail } => {
                     let mut b = false;
                     if broken {
                         let end = end as usize;
@@ -418,7 +419,11 @@ impl Printer {
                             b = out.col + self.span(i, i + 1) > max;
                         } else if out.col + whole > max {
                             let fits_below = out.indent_width(level + 1) + whole - 1 <= max;
-                            b = fits_below || out.col + self.span(i, i + 1) > max;
+                            // Or else at least all in front of `OVER (`.
+                            let head = if tail > 0 { self.span(i, tail as usize) } else { 0 };
+                            b = fits_below
+                                || out.col + self.span(i, i + 1) > max
+                                || out.col + head > max && out.indent_width(level + 1) + head - 1 <= max;
                         }
                     }
                     self.wraps.push(b);
