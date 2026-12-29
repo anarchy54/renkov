@@ -23,8 +23,9 @@ Statements that cannot be parsed are left as they are and reported on stderr.
       --comma-style STYLE        trailing (default) or leading
       --on-style STYLE           break long joins after ON: trailing (default), or in
                                  front of it: leading
-      --then-style STYLE         break long branches of CASE after THEN: trailing
-                                 (default), or in front of it: leading
+      --then-style STYLE         THEN of long branches of CASE on the next line, one
+                                 level deeper: indented (default), or below WHEN:
+                                 aligned; or behind the condition: trailing
 
 These take true or false:
 
@@ -46,8 +47,7 @@ These take true or false:
                                 true
       --break-when              put AND and OR conditions of WHEN, IF and so on that
                                 do not fit on one line below it, default true
-      --break-then              always break after THEN and ELSE of CASE expressions,
-                                default false
+      --break-then              always break at THEN of CASE expressions, default false
       --break-parentheses       put conditions in parentheses that do not fit on one
                                 line on lines of their own, default true
       --break-lists             one value per line in lists like IN (1, 2) that do

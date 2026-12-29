@@ -57,9 +57,9 @@ pub enum Cmd {
     Wrap { end: u32, tail: u32, alias: bool },
     WrapEnd,
     /// Space, or a line break if the group closed just before was broken or if what is up to
-    /// `end` does not fit on the rest of the line. What follows is indented, unless `below`
-    /// is set and the group was broken.
-    Follow { end: u32, below: bool },
+    /// `end` does not fit on the rest of the line. What follows is indented if
+    /// `indent` is set.
+    Follow { end: u32, indent: bool },
     Indent,
     Dedent,
 }
@@ -507,7 +507,7 @@ impl Printer {
                     broken = self.modes.pop().unwrap_or(true);
                     false
                 }
-                Cmd::Follow { end, below } => {
+                Cmd::Follow { end, indent } => {
                     let end = end as usize;
                     let b = broken
                         && (!self.pending.is_empty()
@@ -515,7 +515,7 @@ impl Printer {
                             || opts.break_then
                             || self.must_break(i, end)
                             || out.col + self.span(i, end) > max);
-                    let indent = b && !(below && last_broken);
+                    let indent = b && indent;
                     self.wraps.push(indent);
                     if indent {
                         level += 1;

@@ -5,15 +5,14 @@ SELECT
             AND amount > 10000
             AND created_at >= DATE '2026-01-01'
             AND region = 'KR'
-        THEN
-            'vip'
+            THEN 'vip'
         WHEN a AND b THEN 1
         WHEN a <> 1 OR (b AND c) THEN 2
         WHEN regexp_like(
             phone_number_of_the_customer,
             '^(02|0[3-6][1-5])-[0-9]{3,4}-[0-9]{4}(-[0-9]{1,4})?$'
-        ) THEN
-            1
+        )
+            THEN 1
         ELSE 'normal'
     END AS x
 FROM

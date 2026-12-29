@@ -24,7 +24,7 @@ for name in select from where case lists with subqueries values conditions when 
   table-functions functions; do
   off="$off break-$name=false"
 done
-other="break-group-by=true break-on=true break-arguments=true break-subqueries=false break-then=true then-style=leading on-style=leading"
+other="break-group-by=true break-on=true break-arguments=true break-subqueries=false break-then=true then-style=trailing on-style=leading"
 
 status=0
 for input in 0 1 2 3; do

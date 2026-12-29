@@ -9,7 +9,7 @@
 use crate::keywords::*;
 use crate::lexer::{Comment, Kind, Token};
 use crate::printer::{flat_width, Cmd, Source, Sub, STAYS};
-use crate::{Case, CommaStyle, Directive, ListStyle, Options, BreakStyle};
+use crate::{BreakStyle, Case, CommaStyle, Directive, ListStyle, Options, ThenStyle};
 
 pub type R<T = ()> = Result<T, &'static str>;
 
@@ -1570,12 +1570,12 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// What belongs to the group closed just before, on the same line or indented below it.
-    fn follow(&mut self, below: bool, f: impl FnOnce(&mut Self) -> R) -> R {
+    /// What belongs to the group closed just before, on the same line or on the next one.
+    fn follow(&mut self, indent: bool, f: impl FnOnce(&mut Self) -> R) -> R {
         let start = self.push(Cmd::Nop);
         f(self)?;
         let end = self.push(Cmd::WrapEnd) as u32;
-        self.cmds[start] = Cmd::Follow { end, below };
+        self.cmds[start] = Cmd::Follow { end, indent };
         Ok(())
     }
 
@@ -1584,7 +1584,7 @@ impl<'a> Parser<'a> {
         let word = self.open();
         self.key();
         self.close(word, false);
-        self.follow(false, |p| p.expr().map(|_| ()))
+        self.follow(true, |p| p.expr().map(|_| ()))
     }
 
     fn case_expr(&mut self) -> R {
@@ -1599,15 +1599,15 @@ impl<'a> Parser<'a> {
             n += 1;
             self.line();
             let unit = self.claim();
-            if self.opts.then_style == BreakStyle::Trailing {
+            if self.opts.then_style == ThenStyle::Trailing {
                 self.control_condition(THEN)?;
-                self.follow(false, |p| p.expr().map(|_| ()))?;
+                self.follow(true, |p| p.expr().map(|_| ()))?;
             } else {
                 let when = self.open();
                 self.key();
-                let below = self.condition_below()?;
+                self.condition_below()?;
                 self.close(when, false);
-                self.follow(below, |p| {
+                self.follow(self.opts.then_style == ThenStyle::Indented, |p| {
                     p.expect(THEN)?;
                     p.sp_expr()
                 })?;
@@ -1620,7 +1620,7 @@ impl<'a> Parser<'a> {
         if self.is(ELSE) {
             self.line();
             let unit = self.claim();
-            if self.opts.then_style == BreakStyle::Trailing {
+            if self.opts.then_style == ThenStyle::Trailing {
                 self.key_with_value()?;
             } else {
                 self.key();
@@ -3306,7 +3306,7 @@ impl<'a> Parser<'a> {
             self.expect(THEN)?;
             self.close(when, false);
             if self.is(DELETE) && !self.opts.break_merge {
-                self.follow(false, |p| p.expect(DELETE))?;
+                self.follow(true, |p| p.expect(DELETE))?;
             }
             self.push(Cmd::Indent);
             match self.kw() {

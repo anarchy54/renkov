@@ -38,13 +38,24 @@ pub enum CommaStyle {
     Leading,
 }
 
-/// Where a line ends if `WHEN a THEN b` or `JOIN a ON b` does not fit.
+/// Where a line ends if `JOIN a ON b` does not fit.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BreakStyle {
-    /// Behind `THEN` or `ON`.
+    /// Behind `ON`.
     Trailing,
     /// In front of it.
     Leading,
+}
+
+/// The place of `THEN` if a branch of a `CASE` expression does not fit on one line.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ThenStyle {
+    /// On the next line, indented, with the value behind it.
+    Indented,
+    /// On the next line, below `WHEN`, with the value behind it.
+    Aligned,
+    /// Behind the condition, with the value indented on the next line.
+    Trailing,
 }
 
 #[derive(Clone, Debug)]
@@ -81,7 +92,7 @@ pub struct Options {
     pub break_when: bool,
     /// Always break at `THEN` of `CASE` expressions, even if all fits on one line.
     pub break_then: bool,
-    pub then_style: BreakStyle,
+    pub then_style: ThenStyle,
     pub on_style: BreakStyle,
     /// Put the value below `RETURN` if it does not fit, not only what is in its parentheses.
     pub break_return: bool,
@@ -146,7 +157,7 @@ impl Default for Options {
             break_conditions: true,
             break_when: true,
             break_then: false,
-            then_style: BreakStyle::Trailing,
+            then_style: ThenStyle::Indented,
             on_style: BreakStyle::Trailing,
             break_return: true,
             break_merge: true,
@@ -215,7 +226,14 @@ impl Options {
             "break-conditions" => self.break_conditions = flag()?,
             "break-when" => self.break_when = flag()?,
             "break-then" => self.break_then = flag()?,
-            "then-style" => self.then_style = style()?,
+            "then-style" => {
+                self.then_style = match value {
+                    "indented" => ThenStyle::Indented,
+                    "aligned" => ThenStyle::Aligned,
+                    "trailing" => ThenStyle::Trailing,
+                    _ => return Err(bad()),
+                }
+            }
             "on-style" => self.on_style = style()?,
             "break-return" => self.break_return = flag()?,
             "break-merge" => self.break_merge = flag()?,

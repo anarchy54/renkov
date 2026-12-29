@@ -55,7 +55,7 @@ function activate(context) {
         "break-case": config.get("breakCase", true),
         "break-when": config.get("breakWhen", true),
         "break-then": config.get("breakThen", false),
-        "then-style": config.get("thenStyle", "trailing"),
+        "then-style": config.get("thenStyle", "indented"),
         "break-parentheses": config.get("breakParentheses", true),
         "break-lists": config.get("breakLists", true),
         "break-arguments": config.get("breakArguments", false),

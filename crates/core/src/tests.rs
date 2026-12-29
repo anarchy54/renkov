@@ -219,7 +219,7 @@ fn filled_lists_keep_items_together() {
     );
 }
 
-/// Branches of CASE that do not fit break behind THEN and ELSE, like IF in functions.
+/// Branches of CASE that do not fit break in front of THEN; the value stays behind it.
 #[test]
 fn long_case_branches() {
     let (mid, long) = (format!("'{}'", "m".repeat(40)), format!("'{}'", "x".repeat(90)));
@@ -227,38 +227,36 @@ fn long_case_branches() {
         let text = with(&format!("select {case} end"), options);
         text.strip_prefix("SELECT\n    CASE").and_then(|t| t.strip_suffix("\n    END")).unwrap().to_owned()
     };
+    let (aligned, trailing) = ([("then-style", "aligned")], [("then-style", "trailing")]);
     let short = "case when f(a, 1) then g(a, 2) else 3";
     assert_eq!(case(short, &[]), "\n        WHEN f(a, 1) THEN g(a, 2)\n        ELSE 3");
-    let always = "\n        WHEN f(a, 1) THEN\n            g(a, 2)\n        ELSE\n            3";
-    assert_eq!(case(short, &[("break-then", "true")]), always);
-    let leading = [("then-style", "leading")];
-    let call = |name: &str, indent: &str| format!("{name}(\n{indent}    a,\n{indent}    {long}\n{indent})");
-    let (outer, inner) = (" ".repeat(8), " ".repeat(12));
+    assert_eq!(case(short, &[("break-then", "true")]), "\n        WHEN f(a, 1)\n            THEN g(a, 2)\n        ELSE 3");
+    let call = |name: &str, level: usize| {
+        let indent = " ".repeat(4 * level);
+        format!("{name}(\n{indent}    a,\n{indent}    {long}\n{indent})")
+    };
     for start in ["", " x"] {
         let sql = format!("case{start} when f(a, {mid}) then g(a, {mid}) else g(b, {mid})");
+        let (when, otherwise) = (format!("{start}\n        WHEN f(a, {mid})"), format!("\n        ELSE g(b, {mid})"));
+        assert_eq!(case(&sql, &[]), format!("{when}\n            THEN g(a, {mid}){otherwise}"));
+        assert_eq!(case(&sql, &aligned), format!("{when}\n        THEN g(a, {mid}){otherwise}"));
+        assert_eq!(case(&sql, &trailing), format!("{when} THEN\n            g(a, {mid}){otherwise}"));
+        let sql = format!("case{start} when f(a, {long}) then g(a, {long}) else h(a, {long})");
+        let when = format!("{start}\n        WHEN {}", call("f", 2));
+        let otherwise = format!("\n        ELSE {}", call("h", 2));
+        assert_eq!(case(&sql, &[]), format!("{when}\n            THEN {}{otherwise}", call("g", 3)));
+        assert_eq!(case(&sql, &aligned), format!("{when}\n        THEN {}{otherwise}", call("g", 2)));
         assert_eq!(
-            case(&sql, &[]),
-            format!("{start}\n        WHEN f(a, {mid}) THEN\n            g(a, {mid})\n        ELSE g(b, {mid})")
-        );
-        assert_eq!(
-            case(&sql, &leading),
-            format!("{start}\n        WHEN f(a, {mid})\n            THEN g(a, {mid})\n        ELSE g(b, {mid})")
-        );
-        assert_eq!(
-            case(&format!("case{start} when f(a, {long}) then g(a, {long}) else h(a, {long})"), &[]),
-            format!(
-                "{start}\n        WHEN {} THEN\n            {}\n        ELSE\n            {}",
-                call("f", &outer),
-                call("g", &inner),
-                call("h", &inner)
-            )
+            case(&sql, &trailing),
+            format!("{when} THEN\n            {}\n        ELSE\n            {}", call("g", 3), call("h", 3))
         );
     }
-    // Several conditions go below WHEN, and THEN to the column of WHEN.
+    // Several conditions go below WHEN.
     let sql = format!("case when b and f(a, {long}) then 1");
-    let when = format!("\n        WHEN\n            b\n            AND {}\n        THEN", call("f", &inner));
-    assert_eq!(case(&sql, &[]), format!("{when}\n            1"));
-    assert_eq!(case(&sql, &leading), format!("{when} 1"));
+    let when = format!("\n        WHEN\n            b\n            AND {}", call("f", 3));
+    assert_eq!(case(&sql, &[]), format!("{when}\n            THEN 1"));
+    assert_eq!(case(&sql, &aligned), format!("{when}\n        THEN 1"));
+    assert_eq!(case(&sql, &trailing), format!("{when}\n        THEN\n            1"));
 }
 
 /// The arguments of functions can have a layout as well; `list` was its name in 0.6.0.
@@ -287,12 +285,12 @@ fn conditions_of_when_and_others() {
     let when = format!("select case when {long} then 1 when a and b then 2 end");
     assert_eq!(
         fmt(&when),
-        format!("SELECT\n    CASE\n        WHEN\n{}        THEN\n            1\n        WHEN a AND b THEN 2\n    END", lines("            "))
+        format!("SELECT\n    CASE\n        WHEN\n{}            THEN 1\n        WHEN a AND b THEN 2\n    END", lines("            "))
     );
     let off = with(&when, &[("break-when", "false")]);
-    assert!(off.contains("WHEN status = 'paid'\n            AND amount") && off.contains("NULL\n        THEN\n            1"), "{off}");
+    assert!(off.contains("WHEN status = 'paid'\n            AND amount") && off.contains("NULL\n            THEN 1"), "{off}");
     let then = with(&when, &[("break-then", "true")]);
-    assert!(then.contains("WHEN a AND b THEN\n            2"), "{then}");
+    assert!(then.contains("WHEN a AND b\n            THEN 2"), "{then}");
     assert!(fmt(&format!("select sum(a) filter (where {long})")).contains(&format!("WHERE\n{}    )", lines("            "))));
     let body = format!("create function f() returns date begin if {long} then return 1; elseif a then return 2; end if; end");
     assert!(fmt(&body).contains(&format!("IF\n{}        THEN\n            RETURN 1;\n        ELSEIF a THEN\n", lines("            "))));

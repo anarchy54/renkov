@@ -131,6 +131,8 @@ public class SettingsPage extends DialogPage implements SQLFormatterConfigurator
             case "lower": return KOREAN ? "소문자" : "Lower case";
             case "preserve": return KOREAN ? "그대로" : "Unchanged";
             case "leading": return KOREAN ? "줄 앞" : "Start of line";
+            case "indented": return KOREAN ? "다음 줄에 들여쓰기" : "Next line, indented";
+            case "aligned": return KOREAN ? "다음 줄, WHEN과 같은 위치" : "Next line, below WHEN";
             default: return KOREAN ? "줄 끝" : "End of line";
         }
     }
