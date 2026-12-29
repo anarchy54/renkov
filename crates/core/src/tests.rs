@@ -308,6 +308,33 @@ fn function_bodies() {
 }
 
 #[test]
+fn long_calls() {
+    let long = |sql: &str| with(sql, &[("line-width", "40")]);
+    // First the alias, then all arguments together, then each on its own line.
+    assert_eq!(
+        long("select max_by(col1, col2) as very_long_alias, 1"),
+        "SELECT\n    max_by(col1, col2)\n        AS very_long_alias,\n    1"
+    );
+    assert_eq!(
+        long("select max_by(first_column_x, second_column) very_long_alias, 1"),
+        "SELECT\n    max_by(\n        first_column_x, second_column\n    ) AS very_long_alias,\n    1"
+    );
+    assert_eq!(
+        long("select max_by(first_long_column, second_long_column)"),
+        "SELECT\n    max_by(\n        first_long_column,\n        second_long_column\n    )"
+    );
+    // A call within the arguments.
+    assert_eq!(
+        long("select coalesce(max(a_column), 'unknown') x"),
+        "SELECT\n    coalesce(max(a_column), 'unknown')\n        AS x"
+    );
+    assert_eq!(
+        long("select coalesce(max(some_long_column), 'unknown') x"),
+        "SELECT\n    coalesce(\n        max(some_long_column),\n        'unknown'\n    ) AS x"
+    );
+}
+
+#[test]
 fn view_with_wrong_properties() {
     // This did not come to an end once.
     let sql = "create view a with x as select 1";

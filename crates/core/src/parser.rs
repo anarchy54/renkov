@@ -1419,7 +1419,14 @@ impl<'a> Parser<'a> {
                 p.order_by()?;
                 return Ok(false);
             }
+            // Simple arguments stay together on a line of their own if they fit.
+            let together = p.open_bare();
             p.list(Sep::Line, |p| p.argument(function, json))?;
+            if json || p.has_nested_call(together) {
+                p.cmds[together] = Cmd::Nop;
+            } else {
+                p.close(together, false);
+            }
             if p.is(ORDER) {
                 p.line();
                 p.order_by()?;
@@ -1433,6 +1440,19 @@ impl<'a> Parser<'a> {
                 })?;
             }
             Ok(false)
+        })
+    }
+
+    /// Is there a call with arguments, something else in parentheses or a named argument
+    /// behind command `from`? Then a line of all arguments would be hard to read.
+    fn has_nested_call(&self, from: usize) -> bool {
+        self.cmds[from..].iter().any(|c| match *c {
+            Cmd::Tok(k, _) => {
+                let k = k as usize;
+                let t = &self.tokens[k];
+                self.is_op(t, "=>") || self.is_op(t, "(") && !self.is_op(&self.tokens[k + 1], ")")
+            }
+            _ => false,
         })
     }
 
@@ -2136,19 +2156,22 @@ impl<'a> Parser<'a> {
     }
 
     fn optional_alias(&mut self) -> R {
+        // An alias that does not fit goes to the next line, before the expression is broken.
         if self.is(AS) {
-            self.sp_keys(&[AS])?;
-            return self.sp_name();
-        }
-        if self.alias_ahead() {
-            return self.name_with_as();
+            let w = self.wrap();
+            self.key();
+            self.sp_name()?;
+            self.unwrap(w);
+        } else if self.alias_ahead() {
+            let w = self.wrap();
+            self.name_with_as()?;
+            self.unwrap(w);
         }
         Ok(())
     }
 
     /// Writes ` name` for an alias without `AS`, and adds the `AS`.
     fn name_with_as(&mut self) -> R {
-        self.sp();
         // What a template stands for may be something else than a name.
         if self.opts.add_as && !self.is_template() {
             self.write_lead(self.cur().lead);
@@ -2273,7 +2296,9 @@ impl<'a> Parser<'a> {
 
     /// `[AS] name [(columns)]`
     fn alias(&mut self) -> R {
-        if self.opt(&[AS]) {
+        self.sp();
+        if self.is(AS) {
+            self.key();
             self.sp_name()?;
         } else {
             self.name_with_as()?;
@@ -2856,6 +2881,7 @@ impl<'a> Parser<'a> {
         if self.opt(&[AS]) {
             self.sp_name()?;
         } else if self.name_at(0) {
+            self.sp();
             self.name_with_as()?;
         }
         self.line();

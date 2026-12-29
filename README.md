@@ -66,6 +66,27 @@ FROM
 | `renkov.addSemicolon` | `true` | 끝에 `;`가 없는 문장에 `;`를 넣습니다. Jinja 템플릿이 있는 파일(dbt)에는 넣지 않습니다 |
 | `renkov.showProblems` | `true` | 포맷하지 못한 문장 표시 |
 
+긴 함수 호출은 덜 나누는 방법부터 차례로 시도합니다.
+
+```sql
+SELECT
+    -- 별칭만 넘치면 별칭을 내립니다.
+    row_number() OVER (PARTITION BY customer_id ORDER BY created_at DESC)
+        AS newest_order_rank,
+    -- 호출이 길면 인자를 한 줄에 모아 내립니다.
+    max_by(
+        orders_archive.customer_full_name, orders_archive.created_at_timestamp
+    ) AS last_customer,
+    -- 인자 안에 다른 호출이 있거나 한 줄에 안 들어가면 하나씩 나눕니다.
+    coalesce(
+        max_by(orders.customer_name, orders.created_at),
+        max_by(orders.guest_name, orders.created_at),
+        'unknown'
+    ) AS last_name
+FROM
+    orders;
+```
+
 ## 포맷하지 않을 부분 표시하기
 
 주석으로 표시한 부분은 원본을 한 글자도 바꾸지 않습니다. 주석은 한 줄을 혼자 차지해야 합니다.
@@ -153,7 +174,9 @@ GROUP BY
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
-옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 적습니다. 위 표의 VS Code 설정을 모두 쓸 수 있고(`showProblems` 제외), 이름은 `lineWidth`를 `line-width`로 바꾸는 식으로 적습니다.
+포맷터로 `Renkov (trino)`를 고르면 바로 아래에 옵션이 나타납니다. 바꾸면 미리보기에 바로 반영되고, DBeaver를 다시 시작하지 않아도 됩니다.
+
+옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 저장됩니다. 이 파일을 직접 고치거나 다른 PC로 복사해도 됩니다. 위 표의 VS Code 설정을 모두 쓸 수 있고(`showProblems` 제외), 이름은 `lineWidth`를 `line-width`로 바꾸는 식으로 적습니다. 모르는 이름이나 잘못된 값은 무시합니다.
 
 ```properties
 line-width=120
@@ -162,7 +185,7 @@ comma-style=leading
 break-select=false
 ```
 
-DBeaver에서는 `;`를 넣지 않습니다. DBeaver는 보통 커서가 있는 쿼리를 `;` 없이 플러그인에 넘겨주는데, 플러그인은 뒤에 `;`가 이미 있는지 알 수 없어 `;;`가 될 수 있기 때문입니다. **Format active query only** 를 끄고 항상 스크립트 전체를 포맷한다면 `add-semicolon=true`를 적어 켤 수 있습니다.
+DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 커서가 있는 쿼리를 `;` 없이 플러그인에 넘겨주는데, 플러그인은 뒤에 `;`가 이미 있는지 알 수 없어 `;;`가 될 수 있기 때문입니다. **Format active query only** 를 끄고 항상 스크립트 전체를 포맷한다면 켤 수 있습니다.
 
 ### 플러그인을 설치할 수 없을 때
 

@@ -250,6 +250,10 @@ impl Printer {
                 next = i as u32;
             }
             self.next_break[i] = next;
+            // Inside of a broken group, `Follow` behind it is a line break.
+            if cmds[i] == Cmd::GroupEnd && cmds.get(i + 1) == Some(&Cmd::Follow) {
+                next = i as u32;
+            }
         }
     }
 
