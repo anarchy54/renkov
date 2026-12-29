@@ -54,10 +54,9 @@ pub enum Cmd {
     /// end with `OVER (..)` or the like, `tail` is the parenthesis, else 0.
     Wrap { end: u32, tail: u32 },
     WrapEnd,
-    /// Like `Wrap`, but breaks if the group closed just before was broken, or if what is up
-    /// to `end` could be on one line, but not on this one. It stays behind a parenthesis
-    /// that is closed at the start of the line, like in `) THEN 1`. If `below` is set and
-    /// the group was broken, it is not indented.
+    /// Space, or a line break if the group closed just before was broken or if what is up to
+    /// `end` does not fit on the rest of the line. What follows is indented, unless `below`
+    /// is set and the group was broken.
     Follow { end: u32, below: bool },
     Indent,
     Dedent,
@@ -189,8 +188,6 @@ struct Out<'o> {
     col: u32,
     /// Indentation level to write before the next text.
     bol: Option<u32>,
-    /// Indentation level of the current line and the offset of its text.
-    line: (u32, usize),
     newline: &'static [u8],
     opts: &'o Options,
 }
@@ -207,7 +204,6 @@ impl Out<'_> {
             } else {
                 self.buf.resize(self.buf.len() + self.indent_width(level) as usize, b' ');
             }
-            self.line = (level, self.buf.len());
         }
     }
 
@@ -226,11 +222,6 @@ impl Out<'_> {
         } else {
             self.col += text_width(s);
         }
-    }
-
-    /// Does the line start with a parenthesis that closes something from `level`?
-    fn behind_closing(&self, level: u32) -> bool {
-        self.line.0 == level && matches!(self.buf.get(self.line.1), Some(b')' | b']'))
     }
 
     fn space(&mut self) {
@@ -376,7 +367,7 @@ impl Printer {
         self.pending.clear();
         let max = opts.line_width;
         let mut level = 0u32;
-        let mut out = Out { buf, col: 0, bol: Some(0), line: (0, 0), newline, opts };
+        let mut out = Out { buf, col: 0, bol: Some(0), newline, opts };
         // Whether the innermost group is broken.
         let mut broken = true;
         let mut last_broken = false;
@@ -501,17 +492,15 @@ impl Printer {
                 }
                 Cmd::Follow { end, below } => {
                     let end = end as usize;
-                    let below = below && last_broken;
                     let b = broken
                         && (!self.pending.is_empty()
-                            || below
+                            || last_broken
                             || opts.break_then
-                            || !out.behind_closing(level)
-                                && (last_broken
-                                    || out.col + self.span(i, i + 1) > max
-                                    || !self.must_break(i, end) && out.col + self.span(i, end) > max));
-                    self.wraps.push(b && !below);
-                    if b && !below {
+                            || self.must_break(i, end)
+                            || out.col + self.span(i, end) > max);
+                    let indent = b && !(below && last_broken);
+                    self.wraps.push(indent);
+                    if indent {
                         level += 1;
                     } else if !b {
                         out.space();

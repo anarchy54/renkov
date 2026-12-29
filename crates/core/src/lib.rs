@@ -38,6 +38,15 @@ pub enum CommaStyle {
     Leading,
 }
 
+/// Where a line ends if `WHEN a THEN b` does not fit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ThenStyle {
+    /// Behind `THEN`.
+    Trailing,
+    /// In front of it.
+    Leading,
+}
+
 #[derive(Clone, Debug)]
 pub struct Options {
     pub line_width: u32,
@@ -67,11 +76,12 @@ pub struct Options {
     pub break_group_by: bool,
     /// Every condition of `WHERE`, `HAVING` and `ON` on its own line.
     pub break_conditions: bool,
-    /// Put conditions with `AND` or `OR` that do not fit below `WHEN`, `IF` and so on, and
-    /// `THEN` below them, instead of indenting both.
+    /// Put conditions with `AND` or `OR` that do not fit below `WHEN`, `IF` and so on,
+    /// instead of starting behind it.
     pub break_when: bool,
-    /// Always put `THEN` on a line below `WHEN`.
+    /// Always break at `THEN` of `CASE` expressions, even if all fits on one line.
     pub break_then: bool,
+    pub then_style: ThenStyle,
     /// Put conditions in parentheses that do not fit on lines of their own between them.
     pub break_parentheses: bool,
     /// Always put `ON` below `JOIN`.
@@ -131,6 +141,7 @@ impl Default for Options {
             break_conditions: true,
             break_when: true,
             break_then: false,
+            then_style: ThenStyle::Trailing,
             break_parentheses: true,
             break_on: false,
             break_arguments: false,
@@ -191,6 +202,13 @@ impl Options {
             "break-conditions" => self.break_conditions = flag()?,
             "break-when" => self.break_when = flag()?,
             "break-then" => self.break_then = flag()?,
+            "then-style" => {
+                self.then_style = match value {
+                    "trailing" => ThenStyle::Trailing,
+                    "leading" => ThenStyle::Leading,
+                    _ => return Err(bad()),
+                }
+            }
             "break-parentheses" => self.break_parentheses = flag()?,
             "break-on" => self.break_on = flag()?,
             "break-arguments" => self.break_arguments = flag()?,

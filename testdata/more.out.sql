@@ -47,13 +47,15 @@ SELECT
             a.very_long_column_name = 'some value'
                 AND b.another_long_column_name IN ('x', 'y', 'z')
             OR c.flag IS TRUE
-        THEN 'first'
-        WHEN x THEN (
-            CASE
-                WHEN y THEN 1
-                ELSE 2
-            END
-        )
+        THEN
+            'first'
+        WHEN x THEN
+            (
+                CASE
+                    WHEN y THEN 1
+                    ELSE 2
+                END
+            )
         ELSE NULL
     END AS label
 FROM

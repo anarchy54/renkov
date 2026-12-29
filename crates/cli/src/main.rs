@@ -21,6 +21,8 @@ Statements that cannot be parsed are left as they are and reported on stderr.
       --type-case CASE           upper (default), lower or preserve
       --function-case CASE       upper, lower (default) or preserve
       --comma-style STYLE        trailing (default) or leading
+      --then-style STYLE         break long branches of CASE after THEN: trailing
+                                 (default), or in front of it: leading
 
 These take true or false:
 
@@ -41,7 +43,7 @@ These take true or false:
                                 true
       --break-when              put AND and OR conditions of WHEN, IF and so on that
                                 do not fit on one line below it, default true
-      --break-then              always put THEN of CASE expressions on the next line,
+      --break-then              always break after THEN and ELSE of CASE expressions,
                                 default false
       --break-parentheses       put conditions in parentheses that do not fit on one
                                 line on lines of their own, default true

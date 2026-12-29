@@ -177,7 +177,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | --- | --- |
 | **항상** (하나뿐이거나 짧아도) | `WITH`(`breakWith`), `SELECT`(`breakSelect`), `FROM`(`breakFrom`), `WHERE`와 `HAVING`(`breakWhere`), 서브쿼리(`breakSubqueries`), `CASE ... END`(`breakCase`), `SET`·`WITH SESSION`·`WINDOW`·`MEASURES`·`SUBSET`·`DEFINE`(`breakSet`), `CREATE TABLE`의 컬럼 정의(`breakColumns`), `WITH (...)` 속성(`breakProperties`), `MATCH_RECOGNIZE`·`PIVOT`·`JSON_TABLE`·`NEAREST`(`breakTableFunctions`), 함수 정의(`breakFunctions`) |
 | **2개 이상일 때** | `WHERE`·`HAVING`·`ON`에서 `AND`·`OR`로 이어지는 조건(`breakConditions`), `VALUES`의 행(`breakValues`) |
-| **줄 너비를 넘을 때만** | `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), `GROUP BY`·`ORDER BY`(`breakGroupBy`), 조건이 하나인 `JOIN ... ON`(`breakOn`), `CASE`의 `WHEN` 조건(`breakWhen`)과 `THEN`(`breakThen`), 괄호로 묶은 조건(`breakParentheses`), 함수 호출과 `OVER (...)`·`FILTER (...)`(`breakArguments`), 별칭(`breakAlias`), 컬럼 정의 안의 `WITH (...)`, `CREATE TABLE t (a, b) AS`처럼 이름만 있는 목록, `BETWEEN`, 계산식, `GRANT` |
+| **줄 너비를 넘을 때만** | `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), `GROUP BY`·`ORDER BY`(`breakGroupBy`), 조건이 하나인 `JOIN ... ON`(`breakOn`), `CASE`의 `WHEN ... THEN ...`과 `ELSE`(`breakThen`, `thenStyle`), 여러 부분으로 된 `WHEN` 조건(`breakWhen`), 괄호로 묶은 조건(`breakParentheses`), 함수 호출과 `OVER (...)`·`FILTER (...)`(`breakArguments`), 별칭(`breakAlias`), 컬럼 정의 안의 `WITH (...)`, `CREATE TABLE t (a, b) AS`처럼 이름만 있는 목록, `BETWEEN`, 계산식, `GRANT` |
 
 `break...` 설정을 끄면 짧은 것은 한 줄에 두고 줄 너비를 넘을 때 나눕니다. `breakSelect`, `breakFrom`, `breakSet`은 꺼도 항목이 2개 이상이면 나눕니다. `breakWhen`, `breakParentheses`, `breakLists`, `breakArguments`, `breakAlias`는 줄 너비를 넘을 때 어떻게 나눌지를 정합니다.
 
@@ -240,7 +240,8 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | --- | --- | --- | --- |
 | `breakCase` | `break-case` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
 | `breakWhen` | `break-when` | `true` | `AND`, `OR`로 이어지는 `WHEN` 조건이 줄 너비를 넘으면 `WHERE`처럼 `WHEN` 아래 줄에 한 줄에 하나씩 쓰고, `THEN`은 `WHEN`과 같은 열에 둡니다. `FILTER (WHERE ...)`, `MERGE`의 `WHEN`, 함수의 `IF`, `WHILE`, `UNTIL`도 같습니다. 끄면 첫 조건을 `WHEN` 뒤에 둡니다 |
-| `breakThen` | `break-then` | `false` | `CASE` 식의 `THEN`을 항상 `WHEN` 다음 줄에 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
+| `breakThen` | `break-then` | `false` | 짧아도 `CASE` 식의 `THEN`과 `ELSE` 뒤에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가지 않을 때만 나눕니다 |
+| `thenStyle` | `then-style` | `trailing` | 한 줄에 들어가지 않는 `CASE` 식의 분기를 `THEN` 뒤(`trailing`) 또는 `THEN` 앞(`leading`)에서 나눕니다. `trailing`은 값을 `THEN` 다음 줄에 들여 쓰고, `leading`은 `THEN`과 값을 함께 다음 줄에 들여 씁니다 |
 | `breakParentheses` | `break-parentheses` | `true` | 괄호로 묶은 `AND`, `OR` 조건이 줄 너비를 넘으면 괄호 안을 한 단계 들여써서 한 줄에 하나씩 씁니다. 끄면 첫 조건을 여는 괄호 뒤에, 닫는 괄호를 마지막 조건 뒤에 둡니다 |
 | `breakLists` | `break-lists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 | `breakArguments` | `break-arguments` | `false` | 줄 너비를 넘는 함수 호출은 바로 인자를 한 줄에 하나씩, `OVER (...)`는 절을 한 줄에 하나씩 나눕니다. 끄면 먼저 괄호 안의 한 줄에 모두 모아 봅니다 |
@@ -413,7 +414,8 @@ SELECT
             order_status = 'shipped'
             AND delivered_at IS NOT NULL
             AND delivered_at < CURRENT_DATE
-        THEN 'done'
+        THEN
+            'done'
         WHEN order_status = 'new' THEN 'open'
     END AS state
 FROM
@@ -425,7 +427,8 @@ SELECT
         WHEN order_status = 'shipped'
             AND delivered_at IS NOT NULL
             AND delivered_at < CURRENT_DATE
-            THEN 'done'
+        THEN
+            'done'
         WHEN order_status = 'new' THEN 'open'
     END AS state
 FROM
@@ -447,13 +450,37 @@ FROM
 -- breakThen: true
 SELECT
     CASE
-        WHEN order_status = 'new'
-            THEN 'open'
-        WHEN order_status = 'done'
-            THEN 'closed'
+        WHEN order_status = 'new' THEN
+            'open'
+        WHEN order_status = 'done' THEN
+            'closed'
     END AS state
 FROM
     orders;
+```
+
+**`thenStyle: leading`**
+
+```sql
+-- 기본값
+SELECT
+    CASE
+        WHEN regexp_like(phone, '^01[016789]') THEN
+            regexp_replace(phone, '-[0-9]{3,4}-', '-****-')
+        ELSE phone
+    END AS masked_phone
+FROM
+    customers;
+
+-- thenStyle: leading
+SELECT
+    CASE
+        WHEN regexp_like(phone, '^01[016789]')
+            THEN regexp_replace(phone, '-[0-9]{3,4}-', '-****-')
+        ELSE phone
+    END AS masked_phone
+FROM
+    customers;
 ```
 
 **`breakParentheses: false`**
@@ -599,21 +626,27 @@ FROM
     orders;
 ```
 
-`CASE`에서 `WHEN ... THEN ...`이 한 줄에 들어가지 않으면 먼저 `THEN` 앞에서 나누고, 그래도 넘치는 쪽만 괄호 안을 나눕니다. `WHEN` 쪽 괄호가 나뉘면 `THEN`은 닫는 괄호 뒤에 붙입니다. `AND`, `OR`로 이어지는 긴 조건은 `WHERE`처럼 `WHEN` 아래에 한 줄에 하나씩 씁니다.
+`CASE` 식은 함수 본문의 `IF`와 같은 모양입니다.
+
+1. `WHEN ... THEN ...`이 한 줄에 들어가면 한 줄로 씁니다.
+2. 들어가지 않으면 `THEN`에서 줄을 끝내고 값은 다음 줄에 한 단계 들여 씁니다. `ELSE`도 같습니다.
+3. `AND`, `OR`로 이어지는 조건이 여러 줄이 되면 `WHEN` 아래에 한 줄에 하나씩 쓰고, `THEN`은 `WHEN`과 같은 열에 따로 씁니다.
 
 ```sql
 SELECT
     CASE
-        WHEN regexp_like(phone_number, '^01[016789]-[0-9]{3,4}-[0-9]{4}$')
-            THEN regexp_replace(phone_number, '-[0-9]{3,4}-', '-****-')
+        WHEN regexp_like(phone_number, '^01[016789]-[0-9]{3,4}-[0-9]{4}$') THEN
+            regexp_replace(phone_number, '-[0-9]{3,4}-', '-****-')
         WHEN regexp_like(
             phone_number, '^(02|0[3-6][1-5])-[0-9]{3,4}-[0-9]{4}(-[0-9]{1,4})?$'
-        ) THEN 'office'
+        ) THEN
+            'office'
         WHEN
             phone_number IS NULL
             AND home_phone_number IS NOT NULL
             AND country_code = 'KR'
-        THEN 'home'
+        THEN
+            'home'
         ELSE 'unknown'
     END AS masked_phone_number
 FROM

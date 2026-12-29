@@ -9,7 +9,7 @@
 use crate::keywords::*;
 use crate::lexer::{Comment, Kind, Token};
 use crate::printer::{flat_width, Cmd, Source, Sub};
-use crate::{Case, CommaStyle, Directive, ListStyle, Options};
+use crate::{Case, CommaStyle, Directive, ListStyle, Options, ThenStyle};
 
 pub type R<T = ()> = Result<T, &'static str>;
 
@@ -1045,14 +1045,15 @@ impl<'a> Parser<'a> {
     }
 
     /// The condition behind a keyword at the start of a group. If the group is broken, a
-    /// chain goes below the keyword, like in `WHERE`. Returns whether it is one.
+    /// chain goes below the keyword, like in `WHERE`. Returns whether there is one.
     fn condition_below(&mut self) -> R<bool> {
         let indent = self.push(Cmd::Nop);
         let brk = self.push(Cmd::Space);
         let chain = self.expr()?;
+        let below = chain.is_some();
         let Some(c) = chain.filter(|_| self.opts.break_when) else {
             self.indent(chain);
-            return Ok(false);
+            return Ok(below);
         };
         // The chain breaks together with the group.
         let end = self.cmds.len() - 1;
@@ -1064,7 +1065,8 @@ impl<'a> Parser<'a> {
         Ok(true)
     }
 
-    /// `KW condition THEN` in a routine, with `THEN` or the like below a broken condition.
+    /// `KW condition THEN`. `THEN` or the like stays at the end of the condition, but goes
+    /// below `KW` if the parts of the condition are on several lines.
     fn control_condition(&mut self, then: Kw) -> R {
         let g = self.open();
         self.key();
@@ -1556,6 +1558,15 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// What belongs to the group closed just before, on the same line or indented below it.
+    fn follow(&mut self, below: bool, f: impl FnOnce(&mut Self) -> R) -> R {
+        let start = self.push(Cmd::Nop);
+        f(self)?;
+        let end = self.push(Cmd::WrapEnd) as u32;
+        self.cmds[start] = Cmd::Follow { end, below };
+        Ok(())
+    }
+
     fn case_expr(&mut self) -> R {
         let g = self.open();
         self.expect(CASE)?;
@@ -1568,15 +1579,19 @@ impl<'a> Parser<'a> {
             n += 1;
             self.line();
             let unit = self.claim();
-            let when = self.open();
-            self.key();
-            let below = self.condition_below()?;
-            self.close(when, false);
-            let then = self.push(Cmd::Nop);
-            self.expect(THEN)?;
-            self.sp_expr()?;
-            let end = self.push(Cmd::WrapEnd) as u32;
-            self.cmds[then] = Cmd::Follow { end, below };
+            if self.opts.then_style == ThenStyle::Trailing {
+                self.control_condition(THEN)?;
+                self.follow(false, Self::expr_in)?;
+            } else {
+                let when = self.open();
+                self.key();
+                let below = self.condition_below()?;
+                self.close(when, false);
+                self.follow(below, |p| {
+                    p.expect(THEN)?;
+                    p.sp_expr()
+                })?;
+            }
             self.keep(unit);
         }
         if n == 0 {
@@ -1585,8 +1600,15 @@ impl<'a> Parser<'a> {
         if self.is(ELSE) {
             self.line();
             let unit = self.claim();
-            self.key();
-            self.sp_expr()?;
+            if self.opts.then_style == ThenStyle::Trailing {
+                let word = self.open();
+                self.key();
+                self.close(word, false);
+                self.follow(false, Self::expr_in)?;
+            } else {
+                self.key();
+                self.sp_expr()?;
+            }
             self.keep(unit);
         }
         self.block_end();
@@ -3198,18 +3220,18 @@ impl<'a> Parser<'a> {
                     self.cmds[end] = Cmd::Nop;
                 }
                 self.push(Cmd::Dedent);
-                if self.opts.break_when {
-                    self.line();
-                }
-            }
-            if self.cmds[self.cmds.len() - 1] != Cmd::Line {
+                self.line();
+            } else {
                 self.sp();
             }
             self.expect(THEN)?;
             self.close(when, false);
+            if self.is(DELETE) {
+                self.follow(false, |p| p.expect(DELETE))?;
+            }
             self.push(Cmd::Indent);
             match self.kw() {
-                DELETE => self.sp_keys(&[DELETE])?,
+                _ if self.tokens[self.pos - 1].kw == DELETE => {}
                 UPDATE => {
                     self.push(Cmd::Hard);
                     self.key();
