@@ -168,6 +168,50 @@ fn full_type_names() {
     assert_eq!(with(off, &[("full-type-names", "false")]), off);
 }
 
+/// An item of a filled list goes to the next line as a whole. It is only broken if it does
+/// not even fit there, and then nothing else is on its lines.
+#[test]
+fn filled_lists_keep_items_together() {
+    let items = [
+        "('value')", "f(a, 1)", "ROW(1, 2, 3)", "((1 + 2) * 3)", "cast(a AS VARCHAR)", "1 + 2", "coalesce(a, f(b))",
+        "ARRAY[1, 2]", "('v', 2)", "date_trunc('day', created_at)",
+    ];
+    let list = items.join(", ");
+    let long = "f('a text that is too long', 'for a single line')";
+    let fill = "\n-- renkov: list fill\n";
+    let (on, off) = (("break-lists", "true"), ("break-lists", "false"));
+    let queries = [
+        (format!("values{fill}{list}"), on),
+        (format!("select a in ({fill}{list})"), on),
+        (format!("select a in ({list})"), off),
+        (format!("select array[{fill}{list}]"), on),
+        (format!("select array[{list}]"), off),
+        (format!("select a from t group by{fill}{list}"), on),
+        (format!("select a from t group by {list}"), off),
+        (format!("select a from t order by {list}"), off),
+        (format!("select a in ({fill}1, ({list}), 2)"), off),
+        (format!("values\n-- renkov: list 4\n{list}"), on),
+        (format!("select a in (\n-- renkov: list 3\n{list})"), on),
+    ];
+    for (sql, lists) in &queries {
+        for width in 45..130 {
+            let options = [("line-width", &*width.to_string()), *lists];
+            let text = with(sql, &options);
+            assert_eq!(with(&text, &options), text, "not stable");
+            for item in items {
+                assert!(text.contains(item), "{width}: {item} is broken\n{text}");
+            }
+            let columns = sql.contains("list 4") || sql.contains("list 3");
+            assert!(columns || text.lines().all(|l| l.len() <= width), "{width}\n{text}");
+        }
+    }
+    assert_eq!(
+        with(&format!("select a in (1, {long}, 2, 3)"), &[off, ("line-width", "40")]),
+        "SELECT\n    a IN (\n        1,\n        f(\n            'a text that is too long',\n            \
+         'for a single line'\n        ),\n        2, 3\n    )"
+    );
+}
+
 #[test]
 fn short_clauses_and_missing_as() {
     let sql = "select case when a then 1 end x from t u where a having b";

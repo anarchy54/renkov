@@ -37,10 +37,14 @@ pub enum Cmd {
     Hard,
     /// Line break plus an empty line.
     Blank,
-    /// Space, or a line break if the text up to the next `Pack` does not fit.
+    /// Space, or a line break if all of the item behind it, up to the next `Pack` or the
+    /// end of the group, does not fit on the rest of the line.
     Pack,
     /// Start of a group; `end` is the index of its `GroupEnd`.
     Group { end: u32, force: bool },
+    /// Like `Group`, but broken only if a line of its own would be too short, for items
+    /// whose place is fixed.
+    Item { end: u32 },
     GroupEnd,
     /// Like `Pack` for the commands up to `end`, which are indented after a break. If they
     /// end with `OVER (..)` or the like, `tail` is the parenthesis, else 0.
@@ -102,7 +106,7 @@ pub fn flat_width(cmds: &[Cmd], src: &Source) -> Option<u32> {
             Cmd::Hard | Cmd::Blank | Cmd::Own(_) | Cmd::Trail(_) | Cmd::Raw(..) | Cmd::Group { force: true, .. } => {
                 return None
             }
-            Cmd::Nop | Cmd::Soft | Cmd::Group { .. } | Cmd::GroupEnd | Cmd::WrapEnd | Cmd::Indent | Cmd::Dedent => 0,
+            Cmd::Nop | Cmd::Soft | Cmd::Group { .. } | Cmd::Item { .. } | Cmd::GroupEnd | Cmd::WrapEnd | Cmd::Indent | Cmd::Dedent => 0,
         };
     }
     Some(w)
@@ -115,6 +119,8 @@ pub struct Printer {
     hard: Vec<u32>,
     trail: Vec<u32>,
     next_break: Vec<u32>,
+    /// For every `Pack`, the end of the item behind it.
+    item_end: Vec<u32>,
     prev_break: Vec<u32>,
     modes: Vec<bool>,
     wraps: Vec<bool>,
@@ -230,7 +236,7 @@ impl Printer {
     #[inline(never)]
     fn measure(&mut self, cmds: &[Cmd], src: &Source) {
         let n = cmds.len();
-        for v in [&mut self.width, &mut self.hard, &mut self.trail, &mut self.next_break, &mut self.prev_break] {
+        for v in [&mut self.width, &mut self.hard, &mut self.trail, &mut self.next_break, &mut self.prev_break, &mut self.item_end] {
             v.clear();
             v.resize(n + 1, 0);
         }
@@ -279,6 +285,8 @@ impl Printer {
         self.prev_break[n] = last;
         let mut next = n as u32;
         self.next_break[n] = next;
+        // Ends of items, one for each open group.
+        let mut ends = vec![next];
         for i in (0..n).rev() {
             if matches!(
                 cmds[i],
@@ -290,6 +298,17 @@ impl Printer {
             // Inside of a broken group, `Follow` behind it is a line break.
             if cmds[i] == Cmd::GroupEnd && cmds.get(i + 1) == Some(&Cmd::Follow) {
                 next = i as u32;
+            }
+            match cmds[i] {
+                Cmd::GroupEnd => ends.push(i as u32),
+                Cmd::Group { .. } | Cmd::Item { .. } if ends.len() > 1 => {
+                    ends.pop();
+                }
+                Cmd::Pack | Cmd::Line | Cmd::Soft | Cmd::Hard | Cmd::Blank => {
+                    let last = ends.len() - 1;
+                    self.item_end[i] = std::mem::replace(&mut ends[last], i as u32);
+                }
+                _ => {}
             }
         }
     }
@@ -417,7 +436,12 @@ impl Printer {
                     false
                 }
                 Cmd::Pack => {
-                    let b = broken && (!self.pending.is_empty() || out.col + self.span(i, i + 1) > max);
+                    let b = broken && (!self.pending.is_empty() || {
+                        let end = self.item_end[i] as usize;
+                        // Nothing follows an item on several lines, which ends like `), `.
+                        let behind_broken = last_broken && i > 1 && cmds[i - 2] == Cmd::GroupEnd;
+                        behind_broken || self.must_break(i, end) || out.col + self.span(i, end) > max
+                    });
                     if !b {
                         out.space();
                     }
@@ -430,6 +454,14 @@ impl Printer {
                             || self.must_break(i, end as usize)
                             || out.col + self.span(i, end as usize) > max;
                     }
+                    false
+                }
+                Cmd::Item { end } => {
+                    self.modes.push(broken);
+                    let end = end as usize;
+                    // One more for the comma.
+                    let width = self.width[end] - self.width[i] + 1;
+                    broken = broken && (self.must_break(i, end) || out.indent_width(level) + width > max);
                     false
                 }
                 Cmd::GroupEnd => {

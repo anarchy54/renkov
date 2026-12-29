@@ -337,7 +337,7 @@ impl<'a> Parser<'a> {
         let (mut groups, mut wraps, mut indents) = (Vec::new(), Vec::new(), Vec::new());
         for i in from..to {
             let open = match self.cmds[i] {
-                Cmd::Group { .. } => {
+                Cmd::Group { .. } | Cmd::Item { .. } => {
                     groups.push(i);
                     continue;
                 }
@@ -691,6 +691,14 @@ impl<'a> Parser<'a> {
     /// A list with `columns` aligned items per line. Comments that need the rest of the
     /// line or one of their own end the line early.
     fn columns(&mut self, columns: usize, item: impl Fn(&mut Self) -> R) -> R<usize> {
+        // An item that fits on a line of its own is not broken, even at the end of a line.
+        let item = |p: &mut Self| {
+            let start = p.open_bare();
+            item(p)?;
+            let end = p.push(Cmd::GroupEnd) as u32;
+            p.cmds[start] = Cmd::Item { end };
+            Ok(())
+        };
         // Column, start and end of the items that others follow on the same line.
         let mut cells: Vec<(usize, usize, usize)> = Vec::new();
         self.write_lead(self.cur().lead);
