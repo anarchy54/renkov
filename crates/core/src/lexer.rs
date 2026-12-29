@@ -5,7 +5,13 @@
 //! tool expands later: `${var}`, `{{ jinja }}` (part of a word) and
 //! `{% jinja %}`, `{# jinja #}` (treated like comments).
 
-use crate::keywords::{lookup, Kw, NO_KW};
+use crate::keywords::*;
+
+/// Keywords that usually start a line.
+const CLAUSE_START: &[Kw] = &[
+    FROM, WHERE, GROUP, HAVING, ORDER, LIMIT, OFFSET, FETCH, WINDOW, UNION, INTERSECT, EXCEPT, AND, OR, SELECT, JOIN,
+    INNER, FULL, CROSS, NATURAL, ON, WHEN, ELSE, END, SET, VALUES,
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -277,6 +283,7 @@ pub fn lex(s: &[u8]) -> Lexed {
             },
         };
 
+        let kw = if kind == Kind::Word { lookup(&s[start..end]) } else { NO_KW };
         // Distribute the comments since the previous token.
         let lead_to = comments.len() as u32;
         let mut split = lead_from;
@@ -286,7 +293,12 @@ pub fn lex(s: &[u8]) -> Lexed {
                 && (kind == Kind::Eof || kind == Kind::Op && matches!(s[start], b',' | b')' | b';' | b']'));
             while split < lead_to {
                 let c = &comments[split as usize];
-                if c.own || same_line && !sticky {
+                // `/* c */` between an expression and a clause belongs to the expression,
+                // because the clause gets its own line. Templates like `{% if x %}` do not.
+                let ends = CLAUSE_START.contains(&kw)
+                    && (prev.kind != Kind::Op || matches!(s[prev.start as usize], b')' | b']' | b'*'))
+                    && s[c.start as usize] == b'/';
+                if c.own || same_line && !sticky && !ends {
                     break;
                 }
                 split += 1;
@@ -306,7 +318,7 @@ pub fn lex(s: &[u8]) -> Lexed {
         let index = tokens.len() as u32;
         let mut token = Token {
             kind,
-            kw: if kind == Kind::Word { lookup(&s[start..end]) } else { NO_KW },
+            kw,
             start: start as u32,
             end: end as u32,
             newlines,

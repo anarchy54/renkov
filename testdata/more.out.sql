@@ -24,8 +24,7 @@ SELECT
     date_diff(
         'day',
         first_value(created_at) OVER (
-            PARTITION BY user_id
-            ORDER BY created_at ASC
+            PARTITION BY user_id ORDER BY created_at ASC
         ),
         last_value(created_at) OVER (
             PARTITION BY user_id
@@ -189,7 +188,8 @@ SELECT
     *
 FROM
     t FOR VERSION AS OF 123 TABLESAMPLE BERNOULLI (10)
-WINDOW w AS (PARTITION BY a);
+WINDOW
+    w AS (PARTITION BY a);
 
 ALTER TABLE t EXECUTE optimize(file_size_threshold => '128MB')
 WHERE
@@ -215,3 +215,142 @@ INTERSECT
         3
     LIMIT 1
 )
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON some_catalog.some_schema.some_table_name
+    TO USER some_user_name
+    WITH GRANT OPTION;
+
+GRANT SELECT ON t TO USER u;
+
+REVOKE GRANT OPTION FOR SELECT, INSERT
+    ON some_catalog.some_schema.some_table_name_long
+    FROM ROLE some_user_name_x
+    GRANTED BY CURRENT_USER;
+
+SELECT
+    a /* p */,
+    b /* q */
+FROM
+    t /* x */
+WHERE
+    a = 1 /* y */
+    AND b = 2 /* z */;
+
+SELECT
+    a
+FROM
+    t
+WHERE
+    status IN (
+        'paid',
+        'shipped',
+        'delivered',
+        'returned',
+        'cancelled',
+        'refunded'
+    )
+    AND x NOT IN (1, 2)
+    AND y IN (
+        SELECT
+            1
+    );
+
+UPDATE t
+SET
+    a = 1
+WHERE
+    b = 2;
+
+MERGE INTO t
+USING s ON t.id = s.id
+WHEN MATCHED THEN
+    UPDATE SET
+        a = s.a;
+
+WITH SESSION
+    a = 1
+SELECT
+    a
+FROM
+    t
+WINDOW
+    w AS (PARTITION BY a);
+
+SELECT
+    *
+FROM
+    t1
+    JOIN t2
+        ON t1.customer_full_name_long_long
+            = t2.customer_full_name_long_long_long_
+    JOIN t3 ON t1.a = t3.a
+    JOIN t4
+        ON t1.customer_full_name_long_long_long_long
+            = t4.customer_full_name_long_long_long_long_long;
+
+SELECT
+    *
+FROM
+    t
+    JOIN (
+        SELECT
+            1
+    ) AS u
+        ON t.a IN (
+            SELECT
+                1
+        );
+
+CREATE FUNCTION f(x INT)
+    RETURNS INT
+    BEGIN
+        CASE x
+            WHEN 1 THEN
+                RETURN 1;
+            ELSE
+                RETURN 2;
+        END CASE;
+    END;
+
+SELECT
+    *
+FROM
+    some_catalog.some_long_schema_name.some_really_long_table_name_for_testing
+        AS a_long_alias_name
+    JOIN UNNEST(ARRAY[1]) WITH ORDINALITY AS u (a, b) ON TRUE;
+
+SELECT
+    sum(col) FILTER (
+        WHERE upper(col) = 'VALUE and other long text to overflow'
+    ) AS newcol,
+    row_number() OVER (
+        PARTITION BY customer_id, some_other_column ORDER BY created_at DESC
+    ) AS newest_order_rank,
+    sum(amount) FILTER (WHERE status = 'paid') OVER (
+        PARTITION BY customer_id ORDER BY created_at DESC
+    ) AS running_paid,
+    sum(amount) FILTER (
+        WHERE status = 'paid'
+            AND refunded_at IS NULL
+            AND shipping_region_code = 'KR'
+    ) OVER (PARTITION BY customer_id ORDER BY created_at DESC) AS running_paid,
+    sum(o.price) OVER (
+        PARTITION BY o.customer_id, o.region_code
+        ORDER BY o.created_at
+        ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+    ) AS moving_amount,
+    sum(o.price) OVER (
+        PARTITION BY o.customer_identifier, o.shipping_region_code
+        ORDER BY o.created_at_timestamp DESC
+    ) AS moving_amount,
+    listagg(product_name, ', ') WITHIN GROUP (
+        ORDER BY product_name ASC NULLS LAST
+    ) AS all_the_products,
+    sum(price) OVER (PARTITION BY customer_id)
+        / nullif(count(*) OVER (PARTITION BY region_code), 0) AS avg_price_xx,
+    100.0 * sum(price_in_local_currency) / sum(
+        sum(price_in_local_currency)
+    ) OVER (PARTITION BY region) AS pct_of_total
+FROM
+    t;

@@ -989,6 +989,16 @@ impl<'a> Parser<'a> {
         if self.is(BETWEEN) || self.is(NOT) && self.is_at(1, BETWEEN) {
             return self.between();
         }
+        if self.is(IN) && self.op_at(1, "(") || self.is(NOT) && self.is_at(1, IN) && self.op_at(2, "(") {
+            // What does not fit is broken inside of the parentheses, like all lists.
+            self.opt(&[NOT]);
+            self.sp_keys(&[IN])?;
+            self.sp();
+            if self.is_query(0) {
+                return self.value_expr();
+            }
+            return self.expr_list_in_parens();
+        }
         let w = self.wrap();
         if self.comparison_ahead() {
             self.raw();
@@ -1011,13 +1021,9 @@ impl<'a> Parser<'a> {
         self.key();
         match kw {
             IN => {
+                // `position('a' IN x)` or a template.
                 self.sp();
-                if self.op("(") && !self.is_query(0) {
-                    self.expr_list_in_parens()?;
-                } else {
-                    // `position('a' IN x)` or a template.
-                    self.value_expr()?;
-                }
+                self.value_expr()?;
             }
             LIKE => {
                 self.sp();
@@ -1722,6 +1728,8 @@ impl<'a> Parser<'a> {
                 }
             };
             let clause = [PARTITION, ORDER, MEASURES, RANGE, ROWS, GROUPS];
+            // Without a frame, all of it stays together on a line of its own if it fits.
+            let together = p.open_bare();
             if p.name_at(0) && (p.op_at(1, ")") || p.any_at(1, &clause)) {
                 next(p);
                 p.name()?;
@@ -1735,6 +1743,11 @@ impl<'a> Parser<'a> {
                 p.order_by()?;
             }
             let mut force = false;
+            if p.op(")") {
+                p.close(together, false);
+                return Ok(false);
+            }
+            p.cmds[together] = Cmd::Nop;
             if p.is(MEASURES) {
                 next(p);
                 p.measures()?;
@@ -2032,7 +2045,7 @@ impl<'a> Parser<'a> {
         let cte = |p: &Self| p.is_at(1, AS) || p.op_at(1, "(");
         if self.is(SESSION) && !cte(self) {
             self.sp_keys(&[SESSION])?;
-            self.clause_items(2, Sep::Line, Self::assignment)?;
+            self.clause_items(1, Sep::Line, Self::assignment)?;
             return Ok(());
         }
         if self.is(FUNCTION) && !cte(self) {
@@ -2122,7 +2135,7 @@ impl<'a> Parser<'a> {
             simple = false;
             self.line();
             self.key();
-            self.clause_items(2, Sep::Line, |p| {
+            self.clause_items(1, Sep::Line, |p| {
                 p.name()?;
                 p.sp_keys(&[AS])?;
                 p.sp();
@@ -2176,18 +2189,32 @@ impl<'a> Parser<'a> {
     }
 
     fn optional_alias(&mut self) -> R {
-        // An alias that does not fit goes to the next line, before the expression is broken.
+        if !self.is(AS) && !self.alias_ahead() {
+            return Ok(());
+        }
+        // An alias that does not fit goes to the next line, before a call is broken. But
+        // it stays behind `OVER (..)` and the like, which are broken instead.
+        let w = if self.behind_call_suffix() { self.push(Cmd::Space) } else { self.wrap() };
         if self.is(AS) {
-            let w = self.wrap();
             self.key();
             self.sp_name()?;
-            self.unwrap(w);
-        } else if self.alias_ahead() {
-            let w = self.wrap();
+        } else {
             self.name_with_as()?;
+        }
+        if self.cmds[w] != Cmd::Space {
             self.unwrap(w);
         }
         Ok(())
+    }
+
+    /// Is the previous token the end of `FILTER (..)`, `OVER (..)` or `WITHIN GROUP (..)`?
+    fn behind_call_suffix(&self) -> bool {
+        let last = self.pos - 1;
+        let open = self.tokens[last].pair as usize;
+        self.is_op(&self.tokens[last], ")")
+            && open > 0
+            && open + 1 < last
+            && matches!(self.tokens[open - 1].kw, FILTER | OVER | GROUP)
     }
 
     /// Writes ` name` for an alias without `AS`, and adds the `AS`.
@@ -2297,26 +2324,23 @@ impl<'a> Parser<'a> {
     }
 
     fn join_condition(&mut self) -> R {
-        let start = self.wrap();
-        let brk = self.push(Cmd::Nop);
+        // `ON` goes to the next line if the condition does not fit or has several parts.
+        let g = self.open_bare();
+        self.push(Cmd::Indent);
+        self.line();
         let own = self.own_comment();
         self.expect(ON)?;
         self.sp();
         let chain = self.expr()?;
-        if chain.is_some() || own {
-            self.cmds[start] = Cmd::Indent;
-            self.cmds[brk] = Cmd::Hard;
-            self.force(chain);
-            self.push(Cmd::Dedent);
-        } else {
-            self.unwrap(start);
-        }
+        self.force(chain);
+        self.push(Cmd::Dedent);
+        self.close(g, chain.is_some() || own);
         Ok(())
     }
 
     /// `[AS] name [(columns)]`
     fn alias(&mut self) -> R {
-        self.sp();
+        let w = self.wrap();
         if self.is(AS) {
             self.key();
             self.sp_name()?;
@@ -2327,6 +2351,7 @@ impl<'a> Parser<'a> {
             self.sp();
             self.names()?;
         }
+        self.unwrap(w);
         Ok(())
     }
 
@@ -2591,7 +2616,7 @@ impl<'a> Parser<'a> {
 
     fn measures(&mut self) -> R {
         self.expect(MEASURES)?;
-        self.clause_items(2, Sep::Line, |p| {
+        self.clause_items(1, Sep::Line, |p| {
             p.expr_in()?;
             p.sp_keys(&[AS])?;
             p.sp_name()
@@ -2639,7 +2664,7 @@ impl<'a> Parser<'a> {
         if self.is(SUBSET) {
             next(self);
             self.key();
-            self.clause_items(2, Sep::Line, |p| {
+            self.clause_items(1, Sep::Line, |p| {
                 p.name()?;
                 p.sp();
                 p.expect_op("=")?;
@@ -2650,7 +2675,7 @@ impl<'a> Parser<'a> {
         if self.is(DEFINE) {
             next(self);
             self.key();
-            self.clause_items(2, Sep::Line, |p| {
+            self.clause_items(1, Sep::Line, |p| {
                 p.name()?;
                 p.sp_keys(&[AS])?;
                 p.sp_expr()
@@ -2889,7 +2914,7 @@ impl<'a> Parser<'a> {
         self.branch()?;
         self.line();
         self.expect(SET)?;
-        self.clause_items(2, Sep::Line, Self::assignment)?;
+        self.clause_items(1, Sep::Line, Self::assignment)?;
         self.optional_where()
     }
 
@@ -2941,7 +2966,7 @@ impl<'a> Parser<'a> {
                     self.push(Cmd::Hard);
                     self.key();
                     self.sp_keys(&[SET])?;
-                    self.clause_items(2, Sep::Line, Self::assignment)?;
+                    self.clause_items(1, Sep::Line, Self::assignment)?;
                 }
                 _ => {
                     self.push(Cmd::Hard);
@@ -3278,7 +3303,7 @@ impl<'a> Parser<'a> {
                     return self.principal();
                 }
                 self.sp_keys(&[PROPERTIES])?;
-                self.clause_items(2, Sep::Line, Self::property)?;
+                self.clause_items(1, Sep::Line, Self::property)?;
                 Ok(())
             }
             EXECUTE => {
@@ -3449,7 +3474,9 @@ impl<'a> Parser<'a> {
 
     fn grant(&mut self) -> R {
         let revoke = self.is(REVOKE);
+        let g = self.open();
         self.key();
+        self.push(Cmd::Indent);
         if self.any(&[ADMIN, GRANT]) && self.is_at(1, OPTION) {
             self.sp();
             self.key();
@@ -3463,7 +3490,7 @@ impl<'a> Parser<'a> {
             }
             let privileges = self.is_at(n, ON);
             self.sp();
-            self.short_list(|p| {
+            self.list(Sep::Pack, |p| {
                 if p.is(CREATE) && p.is_at(1, BRANCH) {
                     p.key();
                     return p.sp_keys(&[BRANCH]);
@@ -3478,25 +3505,36 @@ impl<'a> Parser<'a> {
                 p.name()
             })?;
         }
-        if self.opt(&[ON]) {
+        if self.is(ON) {
+            self.line();
+            self.key();
             self.grant_object()?;
         }
-        self.sp_keys(&[if revoke { FROM } else { TO }])?;
+        self.line();
+        self.expect(if revoke { FROM } else { TO })?;
         self.principal()?;
         while self.op(",") {
             self.raw();
             self.principal()?;
         }
-        if self.opt(&[WITH]) {
+        if self.is(WITH) {
+            self.line();
+            self.key();
             if !self.opt_any(&[ADMIN, GRANT]) {
                 return Err("GRANT");
             }
             self.sp_keys(&[OPTION])?;
         }
-        if self.opt(&[GRANTED, BY]) {
+        if self.is(GRANTED) {
+            self.line();
+            self.key();
+            self.sp_keys(&[BY])?;
             self.principal()?;
         }
-        self.in_catalog()
+        self.in_catalog()?;
+        self.push(Cmd::Dedent);
+        self.close(g, false);
+        Ok(())
     }
 
     // ---- SQL routines ----
@@ -3700,9 +3738,9 @@ impl<'a> Parser<'a> {
                     let g = self.open_bare();
                     self.push(Cmd::Indent);
                     self.line();
-                    let (n, block) = self.statement_list()?;
+                    self.statement_list()?;
                     self.push(Cmd::Dedent);
-                    self.close(g, n > 1 || block);
+                    self.close(g, true);
                 }
                 self.push(Cmd::Dedent);
                 self.push(Cmd::Hard);

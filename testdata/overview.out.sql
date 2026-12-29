@@ -115,7 +115,8 @@ SELECT
     g(2);
 
 UPDATE t
-SET a = 1
+SET
+    a = 1
 WHERE
     b = 2;
 

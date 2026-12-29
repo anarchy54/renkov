@@ -16,3 +16,24 @@ select * from t for version as of 123 tablesample bernoulli (10) window w as (pa
 alter table t execute optimize(file_size_threshold => '128MB') where dt = date '2024-01-01';
 create or replace view v security invoker as select 1; grant select, insert on table a.b to role analyst with grant option;
 explain analyze select 1 union select 2 intersect (select 3 limit 1)
+grant select, insert, update, delete on some_catalog.some_schema.some_table_name to user some_user_name with grant option;
+grant select on t to user u; revoke grant option for select, insert on some_catalog.some_schema.some_table_name_long from role some_user_name_x granted by current_user;
+select a /* p */, b /* q */ from t /* x */ where a=1 /* y */ and b=2 /* z */;
+select a from t where status in ('paid', 'shipped', 'delivered', 'returned', 'cancelled', 'refunded') and x not in (1,2) and y in (select 1);
+update t set a=1 where b=2;
+merge into t using s on t.id=s.id when matched then update set a=s.a;
+with session a=1 select a from t window w as (partition by a);
+select * from t1 join t2 on t1.customer_full_name_long_long = t2.customer_full_name_long_long_long_ join t3 on t1.a=t3.a join t4 on t1.customer_full_name_long_long_long_long = t4.customer_full_name_long_long_long_long_long;
+select * from t join (select 1) u on t.a in (select 1);
+create function f(x int) returns int begin case x when 1 then return 1; else return 2; end case; end;
+select * from some_catalog.some_long_schema_name.some_really_long_table_name_for_testing as a_long_alias_name join unnest(array[1]) with ordinality u(a,b) on true;
+select sum(col) filter (where upper(col) = 'VALUE and other long text to overflow') as newcol,
+row_number() over (partition by customer_id, some_other_column order by created_at desc) as newest_order_rank,
+sum(amount) filter (where status = 'paid') over (partition by customer_id order by created_at desc) as running_paid,
+sum(amount) filter (where status = 'paid' and refunded_at is null and shipping_region_code = 'KR') over (partition by customer_id order by created_at desc) as running_paid,
+sum(o.price) over (partition by o.customer_id, o.region_code order by o.created_at rows between 6 preceding and current row) as moving_amount,
+sum(o.price) over (partition by o.customer_identifier, o.shipping_region_code order by o.created_at_timestamp desc) as moving_amount,
+listagg(product_name, ', ') within group (order by product_name asc nulls last) as all_the_products,
+sum(price) over (partition by customer_id) / nullif(count(*) over (partition by region_code), 0) as avg_price_xx,
+100.0 * sum(price_in_local_currency) / sum(sum(price_in_local_currency)) over (partition by region) as pct_of_total
+from t;

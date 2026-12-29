@@ -71,8 +71,8 @@ FROM
 ```sql
 SELECT
     -- 별칭만 넘치면 별칭을 내립니다.
-    row_number() OVER (PARTITION BY customer_id ORDER BY created_at DESC)
-        AS newest_order_rank,
+    max_by(orders.customer_name, orders.created_at)
+        AS name_of_the_customer_of_the_last_order,
     -- 호출이 길면 인자를 한 줄에 모아 내립니다.
     max_by(
         orders_archive.customer_full_name, orders_archive.created_at_timestamp
@@ -82,7 +82,11 @@ SELECT
         max_by(orders.customer_name, orders.created_at),
         max_by(orders.guest_name, orders.created_at),
         'unknown'
-    ) AS last_name
+    ) AS last_name,
+    -- FILTER와 OVER는 괄호 안을 내립니다.
+    row_number() OVER (
+        PARTITION BY customer_id ORDER BY created_at DESC
+    ) AS newest_order_rank
 FROM
     orders;
 ```

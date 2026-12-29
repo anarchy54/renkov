@@ -42,11 +42,13 @@ CREATE FUNCTION labels()
 
             -- next
             CASE a
-                WHEN 1 THEN RETURN 1;
+                WHEN 1 THEN
+                    RETURN 1;
                 WHEN 2 THEN
                     SET b = 1;
                     SET a = 2;
-                ELSE RETURN 3;
+                ELSE
+                    RETURN 3;
             END CASE;
         END WHILE;
         r: REPEAT
