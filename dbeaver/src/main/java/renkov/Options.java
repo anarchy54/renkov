@@ -16,6 +16,19 @@ import java.util.Properties;
 final class Options {
     private Options() {}
 
+    /** Options that the settings page shows but has not saved, for its preview. */
+    private static volatile Map<String, String> preview;
+
+    static void preview(Map<String, String> options) {
+        preview = options;
+    }
+
+    /** The options to format with. */
+    static Map<String, String> current() throws IOException {
+        Map<String, String> shown = preview;
+        return shown != null ? shown : fromHome();
+    }
+
     static Path file() {
         return Path.of(System.getProperty("user.home"), "renkov.properties");
     }

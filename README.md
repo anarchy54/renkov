@@ -167,7 +167,7 @@ WHERE
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
-포맷터로 `Renkov (trino)`를 고르면 바로 아래에 옵션이 종류별 탭으로 나타납니다. 바꾸면 미리보기에 바로 반영되고, DBeaver를 다시 시작하지 않아도 됩니다.
+포맷터로 `Renkov (trino)`를 고르면 바로 아래에 옵션이 종류별 탭으로 나타납니다. 바꾸면 미리보기에 바로 반영되고, **Apply** 나 **Apply and Close** 를 눌러야 저장됩니다. DBeaver를 다시 시작하지 않아도 됩니다.
 
 옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 저장됩니다. 이 파일을 직접 고치거나 다른 PC로 복사해도 됩니다. 쓸 수 있는 이름은 [설정](#설정)에 있습니다. 모르는 이름이나 잘못된 값은 무시합니다.
 
