@@ -1,5 +1,6 @@
 package renkov;
 
+import java.util.HashMap;
 import java.util.Map;
 import org.jkiss.dbeaver.model.sql.format.SQLFormatter;
 import org.jkiss.dbeaver.model.sql.format.SQLFormatterConfiguration;
@@ -9,10 +10,12 @@ public class DBeaverFormatter implements SQLFormatter {
     @Override
     public String format(String source, SQLFormatterConfiguration configuration) {
         try {
-            Map<String, String> options = Options.fromHome();
-            // DBeaver usually passes one query without the semicolon behind it, and there is
-            // no way to tell. Another one would be added every time.
-            options.putIfAbsent("add-semicolon", "false");
+            Map<String, String> found = Options.fromHome();
+            Map<String, String> options = new HashMap<>();
+            // Wrong ones are ignored, because there is no place to report them.
+            for (Setting setting : Setting.ALL) {
+                options.put(setting.name, setting.in(found));
+            }
             return Renkov.shared().format(source, options).text;
         } catch (Exception e) {
             System.err.println("renkov: " + e);

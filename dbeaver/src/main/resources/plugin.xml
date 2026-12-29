@@ -4,4 +4,9 @@
     <extension point="org.jkiss.dbeaver.sqlFormatter">
         <formatter id="renkov" class="renkov.DBeaverFormatter" label="Renkov (Trino)" description="Formatter for Trino SQL"/>
     </extension>
+    <extension point="org.eclipse.core.runtime.adapters">
+        <factory adaptableType="renkov.DBeaverFormatter" class="renkov.SettingsFactory">
+            <adapter type="org.jkiss.dbeaver.ui.editors.sql.preferences.format.SQLFormatterConfigurator"/>
+        </factory>
+    </extension>
 </plugin>

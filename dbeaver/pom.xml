@@ -19,6 +19,28 @@
       <artifactId>runtime</artifactId>
       <version>${chicory.version}</version>
     </dependency>
+    <!-- Only to compile against, the last versions for Java 11. DBeaver has its own. -->
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.swt.gtk.linux.x86_64</artifactId>
+      <version>3.120.0</version>
+      <scope>provided</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.jface</artifactId>
+      <version>3.26.0</version>
+      <scope>provided</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.platform</groupId>
+      <artifactId>org.eclipse.equinox.common</artifactId>
+      <version>3.16.0</version>
+      <scope>provided</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
   </dependencies>
 
   <build>
@@ -85,7 +107,9 @@
                     <Bundle-Version>${project.version}</Bundle-Version>
                     <Bundle-Vendor>anarchy54</Bundle-Vendor>
                     <Bundle-RequiredExecutionEnvironment>JavaSE-11</Bundle-RequiredExecutionEnvironment>
-                    <Require-Bundle>org.jkiss.dbeaver.model.sql</Require-Bundle>
+                    <Bundle-ActivationPolicy>lazy</Bundle-ActivationPolicy>
+                    <!-- The optional ones are for the settings. -->
+                    <Require-Bundle>org.jkiss.dbeaver.model.sql,org.jkiss.dbeaver.ui.editors.sql;resolution:=optional,org.eclipse.core.runtime;resolution:=optional,org.eclipse.jface;resolution:=optional,org.eclipse.swt;resolution:=optional</Require-Bundle>
                     <Automatic-Module-Name>renkov.dbeaver</Automatic-Module-Name>
                   </manifestEntries>
                 </transformer>
