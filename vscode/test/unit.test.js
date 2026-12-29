@@ -62,6 +62,25 @@ test("settings have the same defaults everywhere", () => {
   }
 });
 
+test("the extension is a single file, as VS Code for the Web needs it", () => {
+  const module = { exports: {} };
+  const load = new Function("module", "exports", "require", readFileSync(join(__dirname, "../dist/extension.js"), "utf8"));
+  load(module, module.exports, (name) => {
+    assert.equal(name, "vscode");
+    return {};
+  });
+  assert.equal(typeof module.exports.activate, "function");
+});
+
+test("all parts have the same version", () => {
+  const read = (path) => readFileSync(join(__dirname, "../..", path), "utf8");
+  const { version } = JSON.parse(read("vscode/package.json"));
+  assert.equal(JSON.parse(read("vscode/package-lock.json")).version, version);
+  assert.equal(read("Cargo.toml").match(/^version = "(.*)"/m)?.[1], version);
+  assert.equal(read("dbeaver/pom.xml").match(/<version>(.*?)<\/version>/)?.[1], version);
+  assert.match(read("CHANGELOG.md"), new RegExp(`^## ${version} `, "m"));
+});
+
 test("reports problems with offsets in the formatted text", () => {
   const { text, problems } = renkov.format("select '한글😀';select 1 from;", {});
   assert.equal(text, "SELECT\n    '한글😀';\n\nselect 1 from;");

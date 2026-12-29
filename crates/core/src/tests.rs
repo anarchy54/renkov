@@ -871,3 +871,52 @@ fn moved_comments_settle() {
     assert_eq!(once, "SELECT\n    (\n        (b = 1 OR NOT g) -- k\n        -- k\n    ) AS x");
     assert_eq!(with(&once, &off), once);
 }
+
+/// What templates stand for is unknown: their text stays as it is, no `AS` is added behind
+/// `{% else %}`, and commas stay on their side of the tags.
+#[test]
+fn templates_keep_their_meaning() {
+    assert_eq!(
+        fmt("select {{ MyMacro }}(a), Fn_${Env}(b), cast(c as ${Type}), Fn(d)"),
+        "SELECT\n    {{ MyMacro }}(a),\n    Fn_${Env}(b),\n    cast(c AS ${Type}),\n    fn(d)"
+    );
+    assert_eq!(
+        fmt("select * from {% if x %} a {% else %} b {% endif %}"),
+        "SELECT\n    *\nFROM\n    {% if x %} a {% else %} b {% endif %}"
+    );
+    let trailing = "SELECT\n    a,\n    {% if x %}\n    b,\n    {% endif %}\n    c\nFROM\n    t";
+    let leading = "SELECT\n    a\n    {% if x %}\n    , b\n    {% endif %}\n    , c\nFROM\n    t";
+    for sql in [trailing, leading] {
+        for options in [&[][..], &[("comma-style", "leading")]] {
+            assert_eq!(with(sql, options), sql);
+        }
+    }
+    assert_eq!(
+        fmt("select f(a\n{% if x %}, b {% endif %}\n) from t"),
+        "SELECT\n    f(a {% if x %}, b {% endif %})\nFROM\n    t"
+    );
+}
+
+#[test]
+fn comments_stay_with_their_part() {
+    let joins = "SELECT\n    *\nFROM\n    a\n    JOIN b ON -- b\n        a.x = b.x -- x\n    JOIN c ON a.y = c.y -- c";
+    assert_eq!(fmt("select * from a join b -- b\n on a.x = b.x -- x\n join c on a.y = c.y -- c"), joins);
+    assert_eq!(fmt(joins), joins);
+    let leading = "SELECT\n    a -- a\n    -- b\n    , b\n    /* c */\n    , c";
+    assert_eq!(with("select a, -- a\n-- b\nb,\n/* c */\nc", &[("comma-style", "leading")]), leading);
+    assert_eq!(with(leading, &[("comma-style", "leading")]), leading);
+    let ignored = "SELECT\n    a,\n    -- renkov: ignore\nb  +  c\n    , d";
+    assert_eq!(with("select a,\n-- renkov: ignore\nb  +  c, d", &[("comma-style", "leading")]), ignored);
+    // The comment does not belong to the first statement once that has its semicolon.
+    let two = "SELECT\n    1;\n\n-- c\n\nSELECT\n    2;";
+    let options = Options::default();
+    assert_eq!(format("select 1\n\n  -- c\n\nselect 2", &options).text, two);
+    assert_eq!(format(two, &options).text, two);
+}
+
+#[test]
+fn nested_parentheses_around_queries() {
+    for sql in ["select exists ((select 1))", "insert into t ((select 1))", "select exists (((select 1) union (select 2)))"] {
+        assert!(format(sql, &plain()).problems.is_empty(), "{sql}");
+    }
+}

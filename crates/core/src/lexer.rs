@@ -61,6 +61,13 @@ pub struct Comment {
     pub col: u32,
 }
 
+impl Comment {
+    /// Is it a template tag like `{% if x %}`, whose place matters?
+    pub fn is_tag(&self, text: &[u8]) -> bool {
+        text[self.start as usize..].starts_with(b"{%")
+    }
+}
+
 pub struct Lexed {
     pub tokens: Vec<Token>,
     pub comments: Vec<Comment>,

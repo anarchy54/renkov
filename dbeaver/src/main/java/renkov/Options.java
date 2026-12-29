@@ -66,7 +66,19 @@ final class Options {
 
     private static Map<String, String> parse(String text) throws IOException {
         Properties properties = new Properties();
-        properties.load(new StringReader(text));
+        try {
+            properties.load(new StringReader(text));
+        } catch (IllegalArgumentException e) {
+            // A wrong escape like the one in C:\\users; only that line is ignored.
+            properties.clear();
+            for (String line : text.split("\r?\n")) {
+                try {
+                    properties.load(new StringReader(line));
+                } catch (IllegalArgumentException ignored) {
+                    // Not an option.
+                }
+            }
+        }
         Map<String, String> options = new LinkedHashMap<>();
         for (String name : properties.stringPropertyNames()) {
             options.put(name, properties.getProperty(name).trim());

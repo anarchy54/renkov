@@ -475,7 +475,8 @@ impl<'a> Parser<'a> {
         if t.lead.0 != t.lead.1 {
             self.write_lead(t.lead);
         }
-        let case = if t.kind == Kind::Word { case } else { Case::Preserve };
+        // The names in templates like `${Type}` are not SQL.
+        let case = if t.kind == Kind::Word && !self.token_text(t).contains(&b'{') { case } else { Case::Preserve };
         let k = self.pos as u32;
         self.push(if sub == Sub::No { Cmd::Tok(k, case) } else { Cmd::Sub(k, case, sub) });
         if t.trail.0 != t.trail.1 {
@@ -587,6 +588,11 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    /// Is one of the comments a template tag like `{% if x %}`?
+    fn has_tag(&self, comments: std::ops::Range<u32>) -> bool {
+        comments.into_iter().any(|c| self.comments[c as usize].is_tag(self.text))
+    }
+
     fn is_template(&self) -> bool {
         self.is_template_token(self.cur())
     }
@@ -625,7 +631,9 @@ impl<'a> Parser<'a> {
         };
         let own = (t.lead.0.max(self.taken), t.lead.1);
         let has_trail = t.trail.0 != t.trail.1;
-        if (own.0..own.1).any(|c| self.comments[c as usize].own && self.directive(c).is_some_and(|d| d.is_ignore())) {
+        let ignore =
+            |p: &Self, c: u32| p.comments[c as usize].own && p.directive(c).is_some_and(|d| d.is_ignore());
+        if (own.0..own.1).any(|c| ignore(self, c)) {
             // The comma starts something that is ignored, or follows it.
             self.write_lead(own);
             self.push(Cmd::Tok(self.pos as u32, Case::Preserve));
@@ -634,14 +642,42 @@ impl<'a> Parser<'a> {
             self.pos += 1;
             return;
         }
+        let next = self.at(1).lead;
+        let leading = self.opts.comma_style == CommaStyle::Leading
+            && matches!(sep, Sep::Line | Sep::Hard)
+            // The comma must not cross `{% endif %}`, and a comment to ignore the item stays above it.
+            && !self.has_tag(t.trail.0..next.1)
+            && !(next.0..next.1).any(|c| ignore(self, c));
+        if !leading && self.has_tag(own.0..own.1) {
+            // Nor must it cross `{% if x %}`.
+            self.push(brk);
+            self.write_lead(own);
+            if self.cmds.last() == Some(&Cmd::Space) {
+                self.cmds.pop();
+            }
+            self.push(Cmd::Tok(self.pos as u32, Case::Preserve));
+            if has_trail {
+                self.write_trail(t.trail);
+                self.push(brk);
+            } else {
+                self.sp();
+            }
+            self.taken = self.taken.max(t.trail.1);
+            self.pos += 1;
+            return;
+        }
         self.taken = self.taken.max(t.lead.1);
-        if self.opts.comma_style == CommaStyle::Leading && matches!(sep, Sep::Line | Sep::Hard) {
+        if leading {
             if has_trail {
                 self.write_trail(t.trail);
             }
             self.push(if brk == Cmd::Line { Cmd::Soft } else { brk });
             self.taken = own.0;
             self.write_lead(own);
+            // Comments above the item stay above the line with its comma.
+            if let Some(last) = (next.0..next.1).rev().find(|c| self.comments[*c as usize].own) {
+                self.write_lead((next.0, last + 1));
+            }
             self.push(Cmd::Tok(self.pos as u32, Case::Preserve));
             self.sp();
         } else {
@@ -806,9 +842,18 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    /// Writes the comments at the end of a block. Those behind a statement without a semicolon
+    /// are left for what follows, because they are behind the one that will be added.
+    fn block_end(&mut self) -> bool {
+        if self.opts.add_semicolon && !self.op(";") && self.at_statement_end() {
+            return false;
+        }
+        self.block_comments_end()
+    }
+
     /// Writes comments that belong to the block that ends here, not to the token
     /// that follows it: commented-out items are indented deeper than that token.
-    fn block_end(&mut self) -> bool {
+    fn block_comments_end(&mut self) -> bool {
         let t = self.cur();
         if t.lead.0 == t.lead.1 {
             return false;
@@ -1475,7 +1520,7 @@ impl<'a> Parser<'a> {
                     Ok(false)
                 });
             }
-            EXISTS | UNIQUE if paren && self.is_query(1) => {
+            EXISTS | UNIQUE if paren && self.is_query_in(1, true) => {
                 self.key();
                 self.sp();
                 return self.query_in_parens(false);
@@ -2282,6 +2327,12 @@ impl<'a> Parser<'a> {
 
     /// Does the parenthesis `n` tokens ahead contain a query?
     fn is_query(&self, n: usize) -> bool {
+        self.is_query_in(n, false)
+    }
+
+    /// The same, but `((SELECT 1))` also counts if `nested` is set, because nothing else than
+    /// a query is possible here.
+    fn is_query_in(&self, n: usize, nested: bool) -> bool {
         let mut i = self.pos + n;
         let mut outer = 0;
         // `((SELECT ..) UNION ..)`: look into the innermost parenthesis first.
@@ -2304,6 +2355,9 @@ impl<'a> Parser<'a> {
             let close = self.tokens[i - k].pair as usize;
             if close == 0 {
                 return false;
+            }
+            if nested && self.is_op(&self.tokens[close + 1], ")") {
+                continue;
             }
             if !matches!(self.tokens[close + 1].kw, UNION | INTERSECT | EXCEPT | ORDER | LIMIT | OFFSET | FETCH) {
                 return false;
@@ -2441,7 +2495,7 @@ impl<'a> Parser<'a> {
         self.push(Cmd::Indent);
         self.push(Cmd::Hard);
         self.list(Sep::Hard, item)?;
-        self.block_end();
+        self.block_comments_end();
         self.push(Cmd::Dedent);
         Ok(())
     }
@@ -2605,8 +2659,10 @@ impl<'a> Parser<'a> {
 
     /// Writes ` name` for an alias without `AS`, and adds the `AS`.
     fn name_with_as(&mut self) -> R {
-        // What a template stands for may be something else than a name.
-        if self.opts.add_as && !self.is_template() {
+        // What a template stands for may be something else than a name, and behind a tag like
+        // `{% else %}` the name may not follow what is in front of it.
+        let between = self.tokens[self.pos - 1].trail.0..self.cur().lead.1;
+        if self.opts.add_as && !self.is_template() && !self.has_tag(between) {
             self.write_lead(self.cur().lead);
             self.push(Cmd::As);
             self.sp();
@@ -2736,9 +2792,12 @@ impl<'a> Parser<'a> {
 
     /// `ON` stays, and the condition goes below it if it does not fit or has several parts.
     fn condition_below_on(&mut self) -> R {
+        // The end of the line is the place of a comment behind the relation, not of one that
+        // would follow the condition.
+        let behind = self.line_comment_behind_previous();
         self.sp();
         self.expect(ON)?;
-        let own = self.own_comment() || self.line_comment_behind_previous();
+        let own = behind || self.own_comment() || self.line_comment_behind_previous();
         // The end of the parentheses that the condition starts with.
         let first = if self.op("(") { self.cur().pair as usize } else { 0 };
         let g = self.open_bare();
@@ -3244,7 +3303,7 @@ impl<'a> Parser<'a> {
             SHOW => self.show(),
             DESCRIBE | DESC => {
                 self.key();
-                if self.is(OUTPUT) && self.is_query(1) {
+                if self.is(OUTPUT) && self.is_query_in(1, true) {
                     self.sp_keys(&[OUTPUT])?;
                     self.sp();
                     return self.query_in_parens(true);
@@ -3328,7 +3387,7 @@ impl<'a> Parser<'a> {
         self.sp_keys(&[INTO])?;
         self.sp_qualified_name()?;
         self.branch()?;
-        if self.op("(") && !self.is_query(0) {
+        if self.op("(") && !self.is_query_in(0, true) {
             self.sp();
             self.names()?;
         }
