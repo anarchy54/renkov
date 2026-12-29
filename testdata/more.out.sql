@@ -355,3 +355,57 @@ SELECT
         ) AS pct_of_total
 FROM
     t;
+
+CREATE TABLE t (
+    a INT WITH (p = 1),
+    b INT
+)
+WITH (
+    format = 'ORC'
+);
+
+CREATE TABLE t
+WITH (
+    format = 'ORC'
+)
+AS
+SELECT
+    1;
+
+CREATE SCHEMA s
+WITH (
+    location = 'x'
+);
+
+ANALYZE t
+WITH (
+    partitions = ARRAY['a']
+);
+
+CREATE MATERIALIZED VIEW v
+WITH (
+    a = 1
+)
+AS
+SELECT
+    1;
+
+CREATE CATALOG c USING hive
+WITH (
+    "a" = 'x'
+);
+
+CREATE FUNCTION f()
+    RETURNS INT
+    LANGUAGE python
+    WITH (
+        handler = 'x'
+    )
+    AS $$ x $$;
+
+CREATE BRANCH b
+WITH (
+    a = 1
+) IN TABLE t;
+
+ALTER TABLE t ADD COLUMN a INT WITH (p = 1);

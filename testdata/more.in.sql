@@ -37,3 +37,4 @@ listagg(product_name, ', ') within group (order by product_name asc nulls last) 
 sum(price) over (partition by customer_id) / nullif(count(*) over (partition by region_code), 0) as avg_price_xx,
 100.0 * sum(price_in_local_currency) / sum(sum(price_in_local_currency)) over (partition by region) as pct_of_total
 from t;
+create table t (a int with (p=1), b int) with (format='ORC'); create table t with (format='ORC') as select 1; create schema s with (location='x'); analyze t with (partitions=array['a']); create materialized view v with (a=1) as select 1; create catalog c using hive with ("a"='x'); create function f() returns int language python with (handler='x') as $$ x $$; create branch b with (a=1) in table t; alter table t add column a int with (p=1);

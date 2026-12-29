@@ -3007,7 +3007,7 @@ impl<'a> Parser<'a> {
 
     /// `(a = 1, b = 2)`
     fn properties(&mut self) -> R {
-        self.parens(false, |p| p.list(Sep::Line, Self::property).map(|n| n > 1))
+        self.parens(false, |p| p.list(Sep::Line, Self::property).map(|_| true))
     }
 
     /// `WITH (..)` on its own line.

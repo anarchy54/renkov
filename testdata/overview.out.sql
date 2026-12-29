@@ -128,7 +128,9 @@ WHERE
 CREATE FUNCTION p(x INT)
     RETURNS INT
     LANGUAGE python
-    WITH (handler = 'h')
+    WITH (
+        handler = 'h'
+    )
     AS $$
 def h(x):
     return x
