@@ -60,6 +60,8 @@ pub struct Parser<'a> {
     pub taken: u32,
     /// The first comment inside of the statement.
     first: u32,
+    /// Behind the last part of the statement, where comments keep the empty line above them.
+    last: bool,
     /// Units of the statement with an `ignore` comment above them.
     kept: Vec<Unit>,
     /// `ignore` comments below this index belong to a unit.
@@ -95,6 +97,7 @@ impl<'a> Parser<'a> {
             pos: 0,
             taken: 0,
             first: 0,
+            last: false,
             kept: Vec::new(),
             claimed: 0,
             condition: None,
@@ -112,6 +115,7 @@ impl<'a> Parser<'a> {
         self.pos = pos;
         self.taken = self.tokens[pos].lead.1;
         self.first = self.taken;
+        self.last = false;
         self.kept.clear();
         self.claimed = self.taken;
         self.condition = None;
@@ -123,6 +127,7 @@ impl<'a> Parser<'a> {
 
     /// Writes the semicolon at `pos`, which closes the statement.
     pub fn finish(&mut self) {
+        self.last = true;
         self.block_end();
         // Comments that are left stay in front of the semicolon.
         self.raw();
@@ -140,7 +145,11 @@ impl<'a> Parser<'a> {
         }
         for c in self.taken..=last {
             let comment = &comments[c as usize];
-            self.push(if comment.own { Cmd::Hard } else { Cmd::Space });
+            self.push(match comment.own {
+                true if comment.blank_before => Cmd::Blank,
+                true => Cmd::Hard,
+                false => Cmd::Space,
+            });
             self.push(if comment.line { Cmd::Trail(c) } else { Cmd::Inline(c) });
         }
         self.taken = last + 1;
@@ -461,6 +470,9 @@ impl<'a> Parser<'a> {
     fn write_lead(&mut self, lead: (u32, u32)) {
         for c in lead.0.max(self.taken)..lead.1 {
             if self.comments[c as usize].own {
+                if self.last && self.comments[c as usize].blank_before {
+                    self.push(Cmd::Blank);
+                }
                 self.push(Cmd::Own(c));
             } else {
                 self.push(Cmd::Inline(c));
@@ -883,16 +895,18 @@ impl<'a> Parser<'a> {
         let closing = self.op(")") || self.op("]");
         let col = if t.kind == Kind::Eof { 0 } else { t.col };
         let from = t.lead.0.max(self.taken);
+        // Behind an empty line there are other comments than those of the statement's last part.
+        let ends = t.kind == Kind::Eof;
         let mut c = from;
         while c < t.lead.1 {
             let comment = &self.comments[c as usize];
-            if !comment.own || !closing && comment.col <= col || self.is_outer_tag(c) {
+            if !comment.own || !closing && comment.col <= col || self.is_outer_tag(c) || ends && comment.blank_before {
                 break;
             }
             if self.directive(c).is_some_and(|d| d.is_ignore()) {
                 self.push(Cmd::Own(c));
             } else {
-                self.push(Cmd::Hard);
+                self.push(if self.last && comment.blank_before { Cmd::Blank } else { Cmd::Hard });
                 self.push(if comment.line { Cmd::Trail(c) } else { Cmd::Inline(c) });
             }
             c += 1;
@@ -913,7 +927,10 @@ impl<'a> Parser<'a> {
         let t = self.cur();
         let from = t.lead.0.max(self.taken);
         let col = if t.kind == Kind::Eof { 0 } else { t.col };
-        from < t.lead.1 && self.comments[from as usize].own && self.comments[from as usize].col > col && !self.is_outer_tag(from)
+        from < t.lead.1
+            && self.comments[from as usize].own
+            && !(self.comments[from as usize].blank_before && t.kind == Kind::Eof)
+            && self.comments[from as usize].col > col && !self.is_outer_tag(from)
     }
 
     /// `( body )` in a group. The body may be empty.

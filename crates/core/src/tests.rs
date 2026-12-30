@@ -1028,6 +1028,19 @@ fn long_roles_and_merge_target() {
 }
 
 #[test]
+fn empty_line_above_last_comments() {
+    let query = "SELECT\n    a\nFROM\n    t\nWHERE\n    a = 1";
+    let tails = ["\n\n-- c", "\n\n/* c */", "\n\n-- c\n-- d\n\n-- e\n", ";\n\n-- c", "\n\n-- c\n;", "\n\n-- c\n;\n\n-- d", " -- c\n\n-- d"];
+    for tail in tails {
+        assert_eq!(fmt(&format!("select a from t where a = 1{tail}")), format!("{query}{tail}"));
+    }
+    assert_eq!(fmt("select a from t where a = 1\n\n    -- c\n\n    -- d"), format!("{query}\n\n-- c\n\n-- d"));
+    // Without the empty line it is a part of the condition that is commented out.
+    let part = format!("{query}\n    -- and b = 2");
+    assert_eq!(fmt(&part), part);
+}
+
+#[test]
 fn nested_parentheses_around_queries() {
     for sql in ["select exists ((select 1))", "insert into t ((select 1))", "select exists (((select 1) union (select 2)))"] {
         assert!(format(sql, &plain()).problems.is_empty(), "{sql}");

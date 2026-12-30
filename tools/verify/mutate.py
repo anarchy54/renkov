@@ -27,7 +27,7 @@ def mutate(scripts, rnd):
                 if rnd.random() < rate and "." not in t:
                     n += 1
                     parts.append(rnd.choice([
-                        f" -- c{n}\n", f"\n-- c{n}\n", f"\n      -- c{n}\n", f" /* c{n} */ ", f"\n/* c{n}\n x */\n", f"\n\n-- c{n}\n\n",
+                        f" -- c{n}\n", f"\n-- c{n}\n", f"\n      -- c{n}\n", f"\n\n    -- c{n}\n", f" /* c{n} */ ", f"\n/* c{n}\n x */\n", f"\n\n-- c{n}\n\n",
                     ]))
                 continue
             parts.append(t)

@@ -32,6 +32,23 @@ def plain_problems(sql):
             yield "a long line that could be broken", i
 
 
+def set_off_comments(sql):
+    """The comments behind all SQL that have an empty line above them."""
+    out = []
+    lines = 0
+    for t in TOKEN.findall(sql):
+        if t.isspace():
+            lines += t.count("\n")
+        elif t.startswith(("--", "/*")):
+            if lines > 1:
+                out.append(t.strip())
+            lines = t.endswith("\n")
+        else:
+            out = []
+            lines = 0
+    return out
+
+
 def problems(sql):
     """Names the rules that `sql` breaks, with the number of the line."""
     starts = []  # (offset, indentation) of the lines
@@ -103,6 +120,8 @@ if __name__ == "__main__":
         if old in refused:
             continue
         found = list(problems(new)) + (list(plain_problems(new)) if plain else [])
+        if set_off_comments(old) != set_off_comments(new):
+            found.append(("an empty line lost above the last comments", new.count("\n")))
         for rule, line in found:
             count[rule] += 1
             if count[rule] <= 3:
