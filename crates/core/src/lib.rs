@@ -640,6 +640,7 @@ impl<'a> Formatter<'a> {
         } else {
             p.closing_tags();
         }
+        p.comments_below();
         Ok(())
     }
 

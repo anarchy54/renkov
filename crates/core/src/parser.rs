@@ -60,6 +60,8 @@ pub struct Parser<'a> {
     pub taken: u32,
     /// The first comment inside of the statement.
     first: u32,
+    /// Indentation of the line where the statement starts.
+    col: u32,
     /// Behind the last part of the statement, where comments keep the empty line above them.
     last: bool,
     /// Units of the statement with an `ignore` comment above them.
@@ -97,6 +99,7 @@ impl<'a> Parser<'a> {
             pos: 0,
             taken: 0,
             first: 0,
+            col: 0,
             last: false,
             kept: Vec::new(),
             claimed: 0,
@@ -115,6 +118,8 @@ impl<'a> Parser<'a> {
         self.pos = pos;
         self.taken = self.tokens[pos].lead.1;
         self.first = self.taken;
+        let line = self.text[..self.tokens[pos].start as usize].rsplit(|b| *b == b'\n').next().unwrap_or_default();
+        self.col = line.iter().take_while(|b| b.is_ascii_whitespace()).count() as u32;
         self.last = false;
         self.kept.clear();
         self.claimed = self.taken;
@@ -128,9 +133,38 @@ impl<'a> Parser<'a> {
     /// Writes the semicolon at `pos`, which closes the statement.
     pub fn finish(&mut self) {
         self.last = true;
-        self.block_end();
+        self.comments_below();
+        let lead = self.cur().lead;
+        if lead.0 < lead.1 && self.taken == lead.1 {
+            // Not behind the last of these comments.
+            self.push(Cmd::Hard);
+        }
         // Comments that are left stay in front of the semicolon.
         self.raw();
+    }
+
+    /// Writes the comments below the statement that are indented deeper than what follows.
+    /// They stay indented, also if they are behind the semicolon.
+    pub fn comments_below(&mut self) {
+        let t = self.cur();
+        let col = self.outer_col();
+        self.push(Cmd::Indent);
+        for c in t.lead.0.max(self.taken)..t.lead.1 {
+            let comment = &self.comments[c as usize];
+            if !comment.own || comment.col <= col || comment.is_tag(self.text) || self.directive(c).is_some() {
+                break;
+            }
+            self.push(if comment.blank_before { Cmd::Blank } else { Cmd::Hard });
+            self.push(if comment.line { Cmd::Trail(c) } else { Cmd::Inline(c) });
+            self.taken = c + 1;
+        }
+        self.push(Cmd::Dedent);
+    }
+
+    /// Comments deeper than this column belong to what is in front of the current token.
+    fn outer_col(&self) -> u32 {
+        let t = self.cur();
+        if t.kind == Kind::Eof { self.col } else { t.col }
     }
 
     /// Writes the tags behind the last token that close one of the statement, like
@@ -893,20 +927,20 @@ impl<'a> Parser<'a> {
             return false;
         }
         let closing = self.op(")") || self.op("]");
-        let col = if t.kind == Kind::Eof { 0 } else { t.col };
+        let col = self.outer_col();
         let from = t.lead.0.max(self.taken);
-        // Behind an empty line there are other comments than those of the statement's last part.
-        let ends = t.kind == Kind::Eof;
+        // Behind the last part of the statement an empty line above a comment stays.
+        let ends = self.last || self.at_statement_end();
         let mut c = from;
         while c < t.lead.1 {
             let comment = &self.comments[c as usize];
-            if !comment.own || !closing && comment.col <= col || self.is_outer_tag(c) || ends && comment.blank_before {
+            if !comment.own || !closing && comment.col <= col || self.is_outer_tag(c) {
                 break;
             }
             if self.directive(c).is_some_and(|d| d.is_ignore()) {
                 self.push(Cmd::Own(c));
             } else {
-                self.push(if self.last && comment.blank_before { Cmd::Blank } else { Cmd::Hard });
+                self.push(if ends && comment.blank_before { Cmd::Blank } else { Cmd::Hard });
                 self.push(if comment.line { Cmd::Trail(c) } else { Cmd::Inline(c) });
             }
             c += 1;
@@ -926,11 +960,9 @@ impl<'a> Parser<'a> {
     fn block_comments(&self) -> bool {
         let t = self.cur();
         let from = t.lead.0.max(self.taken);
-        let col = if t.kind == Kind::Eof { 0 } else { t.col };
         from < t.lead.1
             && self.comments[from as usize].own
-            && !(self.comments[from as usize].blank_before && t.kind == Kind::Eof)
-            && self.comments[from as usize].col > col && !self.is_outer_tag(from)
+            && self.comments[from as usize].col > self.outer_col() && !self.is_outer_tag(from)
     }
 
     /// `( body )` in a group. The body may be empty.
