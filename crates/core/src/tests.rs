@@ -987,8 +987,8 @@ fn comments_stay_with_their_part() {
     assert_eq!(with(leading, &[("comma-style", "leading")]), leading);
     let ignored = "SELECT\n    a,\n    -- renkov: ignore\nb  +  c\n    , d";
     assert_eq!(with("select a,\n-- renkov: ignore\nb  +  c, d", &[("comma-style", "leading")]), ignored);
-    // The comment does not belong to the first statement once that has its semicolon.
-    let two = "SELECT\n    1;\n\n-- c\n\nSELECT\n    2;";
+    // The comment belongs to the first statement, also once that has its semicolon.
+    let two = "SELECT\n    1;\n\n    -- c\n\nSELECT\n    2;";
     let options = Options::default();
     assert_eq!(format("select 1\n\n  -- c\n\nselect 2", &options).text, two);
     assert_eq!(format(two, &options).text, two);
@@ -1034,10 +1034,32 @@ fn empty_line_above_last_comments() {
     for tail in tails {
         assert_eq!(fmt(&format!("select a from t where a = 1{tail}")), format!("{query}{tail}"));
     }
-    assert_eq!(fmt("select a from t where a = 1\n\n    -- c\n\n    -- d"), format!("{query}\n\n-- c\n\n-- d"));
-    // Without the empty line it is a part of the condition that is commented out.
-    let part = format!("{query}\n    -- and b = 2");
-    assert_eq!(fmt(&part), part);
+    assert_eq!(fmt("select a from t where a = 1\n\n    -- c\n\n    -- d"), format!("{query}\n\n    -- c\n\n    -- d"));
+}
+
+#[test]
+fn indented_last_comments_stay_indented() {
+    let on = Options { add_semicolon: true, ..plain() };
+    for query in ["SELECT\n    a\nFROM\n    t", "SELECT\n    a\nFROM\n    t\nWHERE\n    a = 1", "SELECT\n    a\nFROM\n    t\nLIMIT 1"] {
+        for tail in ["\n    -- c", "\n    /* c */\n", "\n    -- c\n    -- d", "\n\n    -- c", "\n    -- c\n-- d", "\n-- c", " -- c\n    -- d"] {
+            let sql = format!("{query}{tail}");
+            let closed = format!("{query};{tail}");
+            assert_eq!(fmt(&sql), sql);
+            assert_eq!(fmt(&closed), closed);
+            assert_eq!(format(&sql, &on).text, closed);
+            assert_eq!(format(&closed, &on).text, closed);
+        }
+        for before in ["\n    -- c\n;", "\n\n    -- c\n;"] {
+            let sql = format!("{query}{before}");
+            assert_eq!(fmt(&sql), sql);
+            assert_eq!(format(&sql, &on).text, sql);
+        }
+        let tags = "SELECT\n    a\nFROM\n    t\n{% if x %}\nLIMIT 1\n{% endif %}\n    -- c";
+        assert_eq!(format(tags, &on).text, tags);
+        // What is not deeper than the next statement belongs to that one.
+        let two = format!("{query};\n    -- c\n\n-- d\n{query};");
+        assert_eq!(fmt(&two), two);
+    }
 }
 
 #[test]

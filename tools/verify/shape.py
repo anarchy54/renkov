@@ -49,6 +49,32 @@ def set_off_comments(sql):
     return out
 
 
+def indented_comments(sql):
+    """The comments below all SQL that are indented deeper than it, down to one that is not."""
+    out = []
+    space = ""
+    first = None
+    done = False
+    for t in TOKEN.findall(sql):
+        if t.isspace():
+            space += t
+            continue
+        lines = space.rpartition("\n")
+        if first is None and not t.startswith(("--", "/*")):
+            first = len(lines[2])
+        if not t.startswith(("--", "/*")):
+            out = []
+            done = False
+        elif lines[1] and not done:
+            if len(lines[2]) > (first or 0):
+                out.append(t.strip())
+            else:
+                done = True
+        # A `--` comment can include its line break.
+        space = "\n" if t.endswith("\n") else ""
+    return out
+
+
 def problems(sql):
     """Names the rules that `sql` breaks, with the number of the line."""
     starts = []  # (offset, indentation) of the lines
@@ -122,6 +148,10 @@ if __name__ == "__main__":
         found = list(problems(new)) + (list(plain_problems(new)) if plain else [])
         if set_off_comments(old) != set_off_comments(new):
             found.append(("an empty line lost above the last comments", new.count("\n")))
+        # Comments from inside of the last line can join them. Those behind a template tag around
+        # several statements belong to the tag.
+        if "{%" not in old and not set(indented_comments(old)) <= set(indented_comments(new)):
+            found.append(("indentation lost of the last comments", new.count("\n")))
         for rule, line in found:
             count[rule] += 1
             if count[rule] <= 3:
