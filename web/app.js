@@ -765,11 +765,6 @@ buildOptions();
 showOptions();
 layOut();
 showInput();
-// The page is the file, so an opened file needs no link.
-if (location.protocol.startsWith("http")) {
-  $("download").href = location.pathname;
-  $("download").hidden = false;
-}
 
 (async () => {
   try {
