@@ -52,11 +52,12 @@ exports.run = async () => {
   const broken = await open("b.sql", "select  1;\nselect a from ;\n");
   await type(broken, " ");
   await broken.save();
-  assert.equal(broken.getText(), "SELECT\n    1;\n\nselect a from ;\n");
+  const comment = "-- [renkov error] 5:15 unexpected ';', expected name\n";
+  assert.equal(broken.getText(), `SELECT\n    1;\n\n${comment}select a from ;\n`);
   await sleep(200);
   const [diagnostic] = vscode.languages.getDiagnostics(broken.uri);
   assert.equal(diagnostic.source, "renkov");
-  assert.equal(diagnostic.range.start.line, 3);
+  assert.equal(diagnostic.range.start.line, 4);
 
   await vscode.workspace.getConfiguration("renkov").update("keywordCase", "lower", vscode.ConfigurationTarget.Workspace);
   await type(document, " ");

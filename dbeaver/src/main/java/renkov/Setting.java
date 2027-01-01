@@ -67,7 +67,8 @@ final class Setting {
             flag("standard-operators", true, "Write != as <>", "!=를 <>로"),
             // Off, because DBeaver usually passes one query without the semicolon behind it, and
             // there is no way to tell. Another one would be added every time.
-            flag("add-semicolon", false, "Add missing ; (for whole scripts only)", "빠진 ; 넣기 (스크립트 전체를 포맷할 때만)")),
+            flag("add-semicolon", false, "Add missing ; (for whole scripts only)", "빠진 ; 넣기 (스크립트 전체를 포맷할 때만)"),
+            flag("add-error-comments", true, "Write syntax errors as comments", "문법 오류를 주석으로 넣기")),
         new Section("Queries", "쿼리",
             flag("break-with", true, "Always break after WITH", "WITH 뒤에서 항상 줄바꿈"),
             flag("break-select", true, "Always break after SELECT", "SELECT 뒤에서 항상 줄바꿈"),

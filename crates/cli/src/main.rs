@@ -9,7 +9,8 @@ usage: renkov [options] [file]...
 
 Without files, reads SQL from stdin and writes the result to stdout.
 With files, writes the result to stdout unless --write or --check is given.
-Statements that cannot be parsed are left as they are and reported on stderr.
+Statements that cannot be parsed are left as they are and reported on stderr
+and in a comment above them.
 
   -w, --write                    change the files
   -c, --check                    exit with 1 if a file is not formatted
@@ -81,6 +82,8 @@ These take true or false:
       --add-semicolon           write a missing semicolon at the end of a statement,
                                 default true for files and false for stdin, which
                                 can be a part of a script
+      --add-error-comments      write a comment with the line, the column and the error
+                                above statements that cannot be parsed, default true
 
       --licenses
   -V, --version

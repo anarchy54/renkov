@@ -1,7 +1,7 @@
 //! Formatter for Trino SQL.
 //!
 //! Every statement is formatted on its own. A statement that cannot be parsed is
-//! left exactly as it was and reported, and so is a statement whose formatted text
+//! left exactly as it was and reported, also in a comment above it, and so is a statement whose formatted text
 //! would not consist of the same tokens and comments. Formatting can therefore
 //! change white space and the case of keywords, add a missing `AS` in front of an
 //! alias or semicolon behind a statement and write `INT` as `INTEGER`, but never change
@@ -137,6 +137,9 @@ pub struct Options {
     /// Write a semicolon behind statements without one. Texts with Jinja templates, as
     /// used by dbt, are left alone, because it does not belong there.
     pub add_semicolon: bool,
+    /// Write a comment like `-- [renkov error] 2:15 unexpected ')'` above statements that
+    /// cannot be formatted, but not into texts with Jinja templates. Old ones are always removed.
+    pub add_error_comments: bool,
 }
 
 impl Default for Options {
@@ -182,6 +185,7 @@ impl Default for Options {
             standard_operators: true,
             add_as: true,
             add_semicolon: true,
+            add_error_comments: true,
         }
     }
 }
@@ -260,6 +264,7 @@ impl Options {
             "standard-operators" => self.standard_operators = flag()?,
             "add-as" => self.add_as = flag()?,
             "add-semicolon" => self.add_semicolon = flag()?,
+            "add-error-comments" => self.add_error_comments = flag()?,
             _ => return Err(format!("unknown option '{name}'")),
         }
         Ok(())
@@ -304,7 +309,76 @@ pub fn format_range(text: &str, range: Option<Range<usize>>, opts: &Options) -> 
 /// Like `format_range` for text in any encoding that is a superset of ASCII.
 pub fn format_bytes(text: &[u8], range: Option<Range<usize>>, opts: &Options) -> (Vec<u8>, Vec<Problem>) {
     let lexed = lexer::lex(text);
-    Formatter::new(text, &lexed, range, opts).run()
+    if lexed.comments.iter().any(|c| is_error(text, c)) {
+        return format_again(text, &lexed, range, opts);
+    }
+    let f = Formatter::new(text, &lexed, range, opts).run();
+    (f.out, f.problems)
+}
+
+/// What the comments start with that `Options::add_error_comments` is about. It differs from
+/// `-- renkov:`, because those are instructions from the user.
+const ERROR: &[u8] = b"-- [renkov error] ";
+
+/// Is it a comment of this formatter about an error, on a line of its own?
+fn is_error(text: &[u8], c: &Comment) -> bool {
+    c.own && text[c.start as usize..c.end as usize].starts_with(ERROR)
+}
+
+/// Formats text with comments about errors, which are removed first: what they say is out of
+/// date, and edits may have moved them to other statements.
+#[inline(never)]
+fn format_again(text: &[u8], lexed: &Lexed, range: Option<Range<usize>>, opts: &Options) -> (Vec<u8>, Vec<Problem>) {
+    let mut f = Formatter::new(text, lexed, range.clone(), opts);
+    let newline = f.newline;
+    let regions = f.regions();
+    let mut span = 0..text.len();
+    if range.is_some() {
+        f = f.run();
+        match f.touched {
+            Some(touched) => span = touched,
+            None => return (f.out, f.problems),
+        }
+    }
+    // The lines to remove, and the text without them.
+    let mut lines: Vec<Range<usize>> = Vec::new();
+    let mut rest = Vec::with_capacity(text.len());
+    let mut from = 0;
+    for c in lexed.comments.iter().filter(|c| is_error(text, c)) {
+        let at = c.start as usize;
+        if !span.contains(&at) || regions.iter().any(|r| r.start <= at && at < r.end) {
+            continue;
+        }
+        let start = at - text[from..at].iter().rev().take_while(|b| matches!(**b, b' ' | b'\t')).count();
+        let end = text[at..].iter().position(|b| *b == b'\n').map_or(text.len(), |i| at + i + 1);
+        rest.extend_from_slice(&text[from..start]);
+        lines.push(start..end);
+        from = end;
+    }
+    rest.extend_from_slice(&text[from..]);
+
+    // How much of that is in front of `at`.
+    let removed = |at: usize| lines.iter().take_while(|l| l.start < at).map(|l| l.end.min(at) - l.start).sum::<usize>();
+    let range = range.map(|_| span.start - removed(span.start)..span.end - removed(span.end));
+    let lexed = lexer::lex(&rest);
+    let mut f = Formatter::new(&rest, &lexed, range, opts);
+    f.newline = newline;
+    let mut f = f.run();
+    // Back to positions in `text`. Whole lines are gone, so the columns are the same.
+    for p in &mut f.problems {
+        let (mut bytes, mut count) = (0, 0);
+        for l in &lines {
+            if l.start - bytes > p.start {
+                break;
+            }
+            bytes += l.len();
+            count += 1;
+        }
+        p.start += bytes;
+        p.end += bytes;
+        p.line += count;
+    }
+    (f.out, f.problems)
 }
 
 /// What a comment like `-- renkov: ignore` asks for. Text behind it is allowed.
@@ -378,6 +452,10 @@ struct Formatter<'a> {
     problems: Vec<Problem>,
     /// Format statements with comments twice.
     settle: bool,
+    /// The part of the text with the statements that overlap `range`.
+    touched: Option<Range<usize>>,
+    /// Line breaks in `out` up to an offset.
+    lines: (usize, usize),
 }
 
 impl<'a> Formatter<'a> {
@@ -387,7 +465,7 @@ impl<'a> Formatter<'a> {
             _ => b"\n",
         };
         let out = Vec::with_capacity(text.len() + text.len() / 4 + 16);
-        Formatter { text, lexed, range, opts, newline, out, problems: Vec::new(), settle: true }
+        Formatter { text, lexed, range, opts, newline, out, problems: Vec::new(), settle: true, touched: None, lines: (0, 0) }
     }
 
     fn is_op(&self, t: &Token, op: &[u8]) -> bool {
@@ -448,7 +526,7 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    fn run(mut self) -> (Vec<u8>, Vec<Problem>) {
+    fn run(mut self) -> Self {
         let tokens = &self.lexed.tokens;
         let comments = &self.lexed.comments;
         let src = Source { text: self.text, tokens, comments };
@@ -464,7 +542,9 @@ impl<'a> Formatter<'a> {
         // The previous statement is complete, so that `pos` is surely the start of another.
         let mut complete = true;
 
-        let add_semicolon = self.opts.add_semicolon && self.settle && !blocks && !self.text.windows(2).any(|w| w == b"{{");
+        let templates = blocks || self.text.windows(2).any(|w| w == b"{{");
+        let add_semicolon = self.opts.add_semicolon && self.settle && !templates;
+        let add_error_comments = self.opts.add_error_comments && self.settle && !templates;
         let regions = self.regions();
         let mut regions = regions.iter().peekable();
 
@@ -535,6 +615,7 @@ impl<'a> Formatter<'a> {
                 continue;
             }
 
+            self.touched = Some(self.touched.take().map_or(lead_start, |t| t.start)..end);
             if add_semicolon && !ignored && parsed.is_ok() && self.is_alone(pos, next, was_complete) {
                 parser.add_semicolon();
             }
@@ -557,11 +638,11 @@ impl<'a> Formatter<'a> {
                             let mut f = Formatter::new(&body, &again, None, self.opts);
                             f.newline = self.newline;
                             f.settle = false;
-                            let (text, problems) = f.run();
-                            if !problems.is_empty() || text == body {
+                            let f = f.run();
+                            if !f.problems.is_empty() || f.out == body {
                                 break;
                             }
-                            body = text;
+                            body = f.out;
                         }
                     }
                 }
@@ -581,8 +662,13 @@ impl<'a> Formatter<'a> {
                 self.out.extend_from_slice(&self.text[source_end..lead_start]);
             }
             let blank = previous_multiline || multiline;
-            self.lead_comments(first, lead, !keep, start > 0 && blank);
+            let line = self.lead_comments(first, lead, !keep, start > 0 && blank);
             if let Some((at, message)) = problem {
+                if add_error_comments && !message.is_empty() {
+                    // The end of the text may move, because white space there is removed.
+                    let to = (tokens[at].start as usize).min(end);
+                    self.write_error(line, &message, &self.text[first.start as usize..to]);
+                }
                 self.report(at, message, self.out.len() + (tokens[at].start - first.start) as usize);
             }
             self.out.extend_from_slice(&body);
@@ -604,7 +690,7 @@ impl<'a> Formatter<'a> {
                 self.out.extend_from_slice(self.newline);
             }
         }
-        (self.out, self.problems)
+        self
     }
 
     /// Whether the tokens are surely a whole statement: what looks like the next one could
@@ -682,13 +768,56 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    /// Comments in front of a statement (or the end), separated from what is before.
-    fn lead_comments(&mut self, t: &Token, lead: Range<u32>, separate: bool, force_blank: bool) {
+    /// Writes a comment with `message` above the line that starts at `line`. `before` is the
+    /// text from the start of the statement to the unexpected token.
+    #[inline(never)]
+    fn write_error(&mut self, line: usize, message: &str, before: &[u8]) {
+        let breaks = |text: &[u8]| text.iter().filter(|b| **b == b'\n').count();
+        let blanks = self.out[..line].iter().rev().take_while(|b| matches!(**b, b' ' | b'\t')).count();
+        let line = line - blanks;
+        let mut rest = self.out.split_off(line);
+        if self.out.last().is_some_and(|b| *b != b'\n') {
+            // Only part of the text is formatted, and another statement is on the same line.
+            self.out.extend_from_slice(self.newline);
+        }
+        self.lines = (self.out.len(), self.lines.1 + breaks(&self.out[self.lines.0..]));
+
+        let length = rest.len();
+        rest.extend_from_slice(before);
+        let row = self.lines.1 + 2 + breaks(&rest);
+        let last = rest.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+        let column = rest[last..].iter().filter(|b| **b & 0xc0 != 0x80).count() + 1;
+        rest.truncate(length);
+
+        // One line, without `${..}`, which DBeaver replaces in comments as well, and without
+        // characters that text in another encoding does not have.
+        let message: String = message
+            .chars()
+            .filter(|c| !matches!(c, '{' | '}'))
+            .map(|c| match c {
+                '\u{fffd}' => '?',
+                c if c.is_whitespace() || c.is_control() => ' ',
+                c => c,
+            })
+            .collect();
+        self.out.extend_from_slice(ERROR);
+        self.out.extend_from_slice(format!("{row}:{column} {}", message.trim_end()).as_bytes());
+        self.out.extend_from_slice(self.newline);
+        self.out.append(&mut rest);
+    }
+
+    /// Comments in front of a statement (or the end), separated from what is before. Returns
+    /// where the line starts on which the statement does, or the comments in front of it.
+    fn lead_comments(&mut self, t: &Token, lead: Range<u32>, separate: bool, force_blank: bool) -> usize {
         let comments = &self.lexed.comments[lead.start as usize..lead.end as usize];
         let mut own = true;
+        let mut line = self.out.len();
         for (i, c) in comments.iter().enumerate() {
             if own && (separate || i > 0) {
                 self.end_line(c.blank_before || i == 0 && force_blank);
+            }
+            if own {
+                line = self.out.len();
             }
             self.out.extend_from_slice(&self.text[c.start as usize..c.end as usize]);
             own = c.own || c.line;
@@ -697,17 +826,20 @@ impl<'a> Formatter<'a> {
             }
         }
         if t.kind == Kind::Eof {
-            return;
+            return line;
         }
         if comments.is_empty() {
             if separate {
                 self.end_line(force_blank || t.newlines > 1);
             }
+            line = self.out.len();
         } else if own {
             let last = comments[comments.len() - 1].end as usize;
             let gap = self.text[last..t.start as usize].iter().filter(|b| **b == b'\n').count();
             self.end_line(gap > 1);
+            line = self.out.len();
         }
+        line
     }
 
     /// Checks that `body` consists of the tokens `from..to` and their comments, except for

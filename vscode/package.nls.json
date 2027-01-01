@@ -16,6 +16,7 @@
   "addAs": "Write `AS` in front of every alias that has none.",
   "standardOperators": "Write the operator `!=` as `<>`, the form of the SQL standard.",
   "addSemicolon": "Write a semicolon at the end of statements that have none. Files with Jinja templates (dbt) are left alone.",
+  "addErrorComments": "Write a comment like `-- [renkov error] 3:15 unexpected ')'` with the line and column above statements that are not formatted because of a syntax error. Formatting again updates it, or removes it once the error is fixed. Files with Jinja templates (dbt) get none.",
   "breakWith": "Put CTEs and functions below `WITH`, indented. If off, the first one starts after `WITH`.",
   "breakSelect": "Always put the columns below `SELECT`, even if there is only one.",
   "breakFrom": "Always put the tables below `FROM`, even if there is only one.",

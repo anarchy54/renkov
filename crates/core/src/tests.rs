@@ -1,8 +1,8 @@
 use crate::*;
 
-/// The defaults, but without adding semicolons, so that they do not clutter the tests.
+/// The defaults, but without adding semicolons and error comments, so that they do not clutter the tests.
 fn plain() -> Options {
-    Options { add_semicolon: false, ..Options::default() }
+    Options { add_semicolon: false, add_error_comments: false, ..Options::default() }
 }
 
 fn fmt(sql: &str) -> String {
@@ -607,7 +607,7 @@ fn list_comments() {
 
 #[test]
 fn missing_semicolons() {
-    let one = |sql: &str| format(sql, &Options::default()).text;
+    let one = |sql: &str| format(sql, &Options { add_error_comments: false, ..Options::default() }).text;
     let done = "SELECT\n    1;\n";
     assert_eq!(one("select 1\n"), done);
     assert_eq!(one("select 1;\n"), done);
@@ -1066,4 +1066,109 @@ fn nested_parentheses_around_queries() {
     for sql in ["select exists ((select 1))", "insert into t ((select 1))", "select exists (((select 1) union (select 2)))"] {
         assert!(format(sql, &plain()).problems.is_empty(), "{sql}");
     }
+}
+
+/// Like `plain`, but with comments for errors.
+fn errors() -> Options {
+    Options { add_error_comments: true, ..plain() }
+}
+
+/// Formats and checks that each error comment names the line and column of the token that
+/// the problem is about, and that formatting again changes nothing.
+fn fmt_errors(sql: &str) -> String {
+    let r = format(sql, &errors());
+    for p in &r.problems {
+        let before = &r.text[..p.formatted_start];
+        let line = before.matches('\n').count() + 1;
+        let column = before.chars().rev().take_while(|c| *c != '\n').count() + 1;
+        assert!(before.contains(&format!("-- [renkov error] {line}:{column} ")), "{line}:{column}\n{}", r.text);
+        assert_eq!(sql[p.start..p.end], r.text[p.formatted_start..p.formatted_start + p.end - p.start]);
+        let before = &sql[..p.start];
+        assert_eq!(p.line, before.matches('\n').count() + 1);
+        assert_eq!(p.column, before.chars().rev().take_while(|c| *c != '\n').count() + 1);
+    }
+    assert_eq!(r.text.matches("-- [renkov error] ").count(), r.problems.len(), "{}", r.text);
+    assert_eq!(format(&r.text, &errors()).text, r.text, "not stable");
+    r.text
+}
+
+#[test]
+fn error_comment_above_the_statement() {
+    assert_eq!(
+        fmt_errors("select  1;\n-- mine\nselect '한', a\n  from );\nselect x from;\nselect  2"),
+        "SELECT\n    1;\n\n-- mine\n-- [renkov error] 7:8 unexpected ')', expected name\nselect '한', a\n  from );\n\n\
+         -- [renkov error] 10:14 unexpected ';', expected name\nselect x from;\n\nSELECT\n    2"
+    );
+    // Without the option there is none.
+    assert_eq!(format("select x from;", &plain()).text, "select x from;");
+}
+
+#[test]
+fn error_comment_is_replaced_and_removed() {
+    let old = "-- [renkov error] 9:9 old\n";
+    assert_eq!(fmt_errors(&format!("{old}{old}select a from;")), fmt_errors("select a from;"));
+    for o in [errors(), plain()] {
+        assert_eq!(format(&format!("-- a\n  {old}select a;"), &o).text, "-- a\nSELECT\n    a;");
+        // Edits can move it into another statement or behind the last one.
+        assert_eq!(format(&format!("select a,\n{old}b\n{old}"), &o).text, "SELECT\n    a,\n    b\n");
+        assert_eq!(format(&format!("-- renkov: ignore\n{old}select  from;"), &o).text, "-- renkov: ignore\nselect  from;");
+        // Not in text that must not change, and not what only looks like it.
+        for sql in [
+            format!("-- renkov: ignore-start\n{old}select  from;\n-- renkov: ignore-end"),
+            format!("SELECT\n    '\n{old}';"),
+            "SELECT\n    1; -- [renkov error] 1:1 x".to_owned(),
+        ] {
+            assert_eq!(format(&sql, &o).text, sql);
+        }
+    }
+}
+
+#[test]
+fn error_comment_in_unusual_places() {
+    // Behind a comment on the same line, which can have several lines itself.
+    assert_eq!(
+        fmt_errors("select 1;\n/* a\n b */ /* c */ select from;"),
+        "SELECT\n    1;\n\n-- [renkov error] 6:22 unexpected 'from', expected expression\n/* a\n b */ /* c */ select from;"
+    );
+    for sql in ["select 'a", "select a from '\n\n';", "select a /* b", "select a b ${c\n};", "-- x\n\nselect from", "select\n\n\n  from"] {
+        let out = fmt_errors(sql);
+        assert_eq!(out.matches('\n').count(), sql.matches('\n').count() + 1, "{out}");
+        assert!(!out.lines().find(|l| l.contains("[renkov error]")).unwrap().contains(['{', '}']), "{out}");
+    }
+    // The end is behind the last word, because white space there is removed.
+    for end in ["", "  ", "\n", "\n\n\n  "] {
+        let out = format(&format!("select a\nfrom{end}"), &errors()).text;
+        assert_eq!(out.trim_end(), "-- [renkov error] 3:5 unexpected end, expected name\nselect a\nfrom");
+        assert_eq!(format(&out, &errors()).text, out);
+    }
+    // Line breaks stay the same, also if the only one is that of the comment.
+    let out = format("-- [renkov error] 1:1 x\r\nselect from", &errors()).text;
+    assert_eq!(out, "-- [renkov error] 2:8 unexpected 'from', expected expression\r\nselect from");
+    assert_eq!(format(&out, &errors()).text, out);
+    // Nothing else than ASCII in other encodings.
+    let (out, _) = format_bytes(b"select a from '\xc7\xd1';", None, &errors());
+    assert!(out.starts_with(b"-- [renkov error] 2:15 unexpected ''??'', expected name\n"), "{}", String::from_utf8_lossy(&out));
+    // Commands are no errors, and comments do not belong in templates.
+    for sql in ["@set x = 1", "{% macro a() %}\nfrom\n{% endmacro %}", "select from {{ a }}"] {
+        assert_eq!(format(sql, &errors()).text, sql);
+    }
+}
+
+#[test]
+fn error_comment_in_a_range() {
+    let old = "-- [renkov error] 1:1 x\n";
+    let sql = format!("{old}select  from;\n  {old}  select from;\n{old}select  from;");
+    let at = |s: &str| sql.match_indices(s).map(|(i, _)| i).collect::<Vec<_>>();
+    let expected = format!("{old}select  from;\n-- [renkov error] 4:10 unexpected 'from', expected expression\n  select from;\n{old}select  from;");
+    // On the statement, or on the comment only.
+    for start in [at("select from")[0], at(old)[1]] {
+        let r = format_range(&sql, Some(start..start + 3), &errors());
+        assert_eq!(r.text, expected);
+        assert_eq!((r.problems[0].line, r.problems[0].column), (4, 10));
+        assert_eq!(r.problems[0].start, at("from;")[1]);
+    }
+    let r = format_range("select  1; select from;", Some(12..13), &errors());
+    assert_eq!(r.text, "select  1;\n-- [renkov error] 3:9 unexpected 'from', expected expression\n select from;");
+    let empty = sql.len()..sql.len();
+    assert_eq!(format_range(&sql, Some(empty), &errors()).text, sql);
 }
