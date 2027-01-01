@@ -1,0 +1,74 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<?metadataRepository version='1.2.0'?>
+<repository name='renkov' type='org.eclipse.equinox.internal.p2.metadata.repository.LocalMetadataRepository' version='1.0.0'>
+  <units size='4'>
+    <unit id='renkov.dbeaver' version='0.8.0' generation='2'>
+      <update id='renkov.dbeaver' range='[0.0.0,0.8.0)' severity='0'/>
+      <properties>
+        <property name='org.eclipse.equinox.p2.name' value='renkov: Trino SQL Formatter'/>
+        <property name='org.eclipse.equinox.p2.provider' value='anarchy54'/>
+      </properties>
+      <provides>
+        <provided namespace='org.eclipse.equinox.p2.iu' name='renkov.dbeaver' version='0.8.0'/>
+        <provided namespace='osgi.bundle' name='renkov.dbeaver' version='0.8.0'/>
+        <provided namespace='org.eclipse.equinox.p2.eclipse.type' name='bundle' version='1.0.0'/>
+      </provides>
+      <requires>
+        <required namespace='osgi.bundle' name='org.jkiss.dbeaver.model.sql' range='0.0.0'/>
+      </requires>
+      <artifacts>
+        <artifact classifier='osgi.bundle' id='renkov.dbeaver' version='0.8.0'/>
+      </artifacts>
+      <touchpoint id='org.eclipse.equinox.p2.osgi' version='1.0.0'/>
+    </unit>
+    <unit id='renkov.dbeaver.feature.feature.jar' version='0.8.0' >
+      <update id='renkov.dbeaver.feature.feature.jar' range='[0.0.0,0.8.0)' severity='0'/>
+      <properties>
+        <property name='org.eclipse.equinox.p2.name' value='renkov: Trino SQL Formatter'/>
+        <property name='org.eclipse.equinox.p2.provider' value='anarchy54'/>
+      </properties>
+      <provides>
+        <provided namespace='org.eclipse.equinox.p2.iu' name='renkov.dbeaver.feature.feature.jar' version='0.8.0'/>
+        <provided namespace='org.eclipse.equinox.p2.eclipse.type' name='feature' version='1.0.0'/>
+        <provided namespace='org.eclipse.update.feature' name='renkov.dbeaver.feature' version='0.8.0'/>
+      </provides>
+      <filter>(org.eclipse.update.install.features=true)</filter>
+      <artifacts>
+        <artifact classifier='org.eclipse.update.feature' id='renkov.dbeaver.feature' version='0.8.0'/>
+      </artifacts>
+      <touchpoint id='org.eclipse.equinox.p2.osgi' version='1.0.0'/>
+      <touchpointData>
+        <instructions><instruction key='zipped'>true</instruction></instructions>
+      </touchpointData>
+    </unit>
+    <unit id='renkov.dbeaver.feature.feature.group' version='0.8.0' singleton='false'>
+      <update id='renkov.dbeaver.feature.feature.group' range='[0.0.0,0.8.0)' severity='0'/>
+      <properties>
+        <property name='org.eclipse.equinox.p2.name' value='renkov: Trino SQL Formatter'/>
+        <property name='org.eclipse.equinox.p2.provider' value='anarchy54'/>
+        <property name='org.eclipse.equinox.p2.description' value='Formatter for Trino SQL'/>
+        <property name='org.eclipse.equinox.p2.type.group' value='true'/>
+      </properties>
+      <provides>
+        <provided namespace='org.eclipse.equinox.p2.iu' name='renkov.dbeaver.feature.feature.group' version='0.8.0'/>
+      </provides>
+      <requires>
+        <required namespace='org.eclipse.equinox.p2.iu' name='renkov.dbeaver' range='[0.8.0,0.8.0]'></required>
+        <required namespace='org.eclipse.equinox.p2.iu' name='renkov.dbeaver.feature.feature.jar' range='[0.8.0,0.8.0]'><filter>(org.eclipse.update.install.features=true)</filter></required>
+      </requires>
+    </unit>
+    <unit id='renkov.category' version='0.8.0' >
+      <update id='renkov.category' range='[0.0.0,0.8.0)' severity='0'/>
+      <properties>
+        <property name='org.eclipse.equinox.p2.name' value='renkov'/>
+        <property name='org.eclipse.equinox.p2.type.category' value='true'/>
+      </properties>
+      <provides>
+        <provided namespace='org.eclipse.equinox.p2.iu' name='renkov.category' version='0.8.0'/>
+      </provides>
+      <requires>
+        <required namespace='org.eclipse.equinox.p2.iu' name='renkov.dbeaver.feature.feature.group' range='[0.8.0,0.8.0]'></required>
+      </requires>
+    </unit>
+  </units>
+</repository>
