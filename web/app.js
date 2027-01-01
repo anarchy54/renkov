@@ -241,11 +241,8 @@ const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 const TOKEN = /--[^\n]*|\/\*[^]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|\$\$[^]*?\$\$|\{\{[^]*?\}\}|\{%[^]*?%\}|\d[\w.]*|[a-z_][\w$]*/gi;
 
-/**
- * The result as HTML. What a word is, only the parser knows. So the SQL is formatted
- * three more times, each with only one kind of word in upper case. Words in statements
- * that could not be parsed never change and stay without color.
- */
+/** The result as HTML. Only the parser knows what a word is, so three more runs put one kind
+ *  of word each in upper case. Statements with a syntax error never change and get no colors. */
 function highlight(source, text) {
   const kinds = ["keyword-case", "type-case", "function-case"];
   const variants = kinds.map((kind) => {
@@ -386,6 +383,7 @@ function format(settingsChanged = false) {
     }
   } else {
     $("output-status").textContent = "";
+    alignRuler();
   }
   nextProblem = 0;
   showInput();
@@ -396,6 +394,7 @@ function format(settingsChanged = false) {
 function alignRuler() {
   const width = $("sheet").hidden ? 48 : $("sheet").firstElementChild.offsetWidth;
   for (const e of [$("ruler"), $("sheet")]) e.style.setProperty("--gutter", `${width}px`);
+  showFindWidth();
 }
 
 const lineOf = (text, offset) => lineCount(text.slice(0, offset));
@@ -445,6 +444,20 @@ input.onscroll = () => {
 };
 view.onscroll = () => {
   $("ruler").style.transform = `translateX(${-view.scrollLeft}px)`;
+  showFindWidth();
+};
+
+/** How far the sun is beyond the right edge of the result, in px. */
+const sunBeyond = () => $("width-value").getBoundingClientRect().right + 12 - view.getBoundingClientRect().left - view.clientWidth;
+
+/** Offers a way to the sun where the result is too narrow to show it. */
+function showFindWidth() {
+  $("find-width").textContent = `줄 너비 ${options["line-width"]}`;
+  $("find-width").hidden = $("sheet").hidden || sunBeyond() < 1;
+}
+$("find-width").onclick = () => {
+  view.scrollLeft += Math.ceil(sunBeyond());
+  $("width").focus();
 };
 
 /** Replaces the input so that Ctrl+Z brings the old text back. */
@@ -537,9 +550,12 @@ async function copyText(text) {
 /** Says on the button itself whether it worked. */
 async function copyWith(label, text) {
   const name = (label.dataset.name ??= label.textContent);
-  label.textContent = (await copyText(text)) ? "복사했습니다" : "복사하지 못했습니다";
+  label.textContent = $("announcement").textContent = (await copyText(text)) ? "복사했습니다" : "복사하지 못했습니다";
   clearTimeout(label.timer);
-  label.timer = setTimeout(() => (label.textContent = name), 1600);
+  label.timer = setTimeout(() => {
+    label.textContent = name;
+    $("announcement").textContent = "";
+  }, 1600);
 }
 
 function copyResult() {
@@ -579,6 +595,7 @@ const narrow = matchMedia("(max-width: 1024px)");
 function toggleSettings(open) {
   $("main").classList.toggle("no-settings", !open);
   $("settings-toggle").setAttribute("aria-expanded", String(open));
+  layOut();
   if (!narrow.matches) store.set("settings", open ? "open" : "closed");
   else if (open) $("settings-close").focus();
   else $("settings-toggle").focus();
@@ -586,26 +603,57 @@ function toggleSettings(open) {
 $("settings-toggle").onclick = () => toggleSettings($("main").classList.contains("no-settings"));
 $("settings-close").onclick = () => toggleSettings(false);
 
+/** Fits the layout to the window and to the open or closed settings. */
+function layOut() {
+  // On narrow screens the settings cover the page, so nothing behind them may take the focus.
+  const covered = narrow.matches && !$("main").classList.contains("no-settings");
+  for (const e of [document.querySelector(".bar"), $("input-pane"), $("output-pane"), document.querySelector("footer")]) e.inert = covered;
+  const saved = Number(store.get("split"));
+  if (saved) {
+    split(saved);
+  } else if (!narrow.matches) {
+    // The result gets room for the default line width, if the input keeps a quarter.
+    const room = $("output-pane").getBoundingClientRect().right;
+    split(Math.max(25, Math.min(38, 100 - ((codeWidth(80) + 90) / room) * 100)));
+  }
+  showFindWidth();
+}
+
+/** The width of a text in the code font, in px. */
+function codeWidth(columns) {
+  const probe = element("span", { textContent: "0".repeat(columns), className: "spoken" });
+  probe.style.cssText = "width: auto; font: var(--mono)";
+  document.body.append(probe);
+  const { width } = probe.getBoundingClientRect();
+  probe.remove();
+  return width;
+}
+
 /** @param {number} percent of the room for both panes */
 function split(percent) {
   const value = Math.round(Math.min(70, Math.max(20, percent)));
   $("main").style.setProperty("--split", `${value}fr`);
   $("main").style.setProperty("--rest", `${100 - value}fr`);
   $("splitter").setAttribute("aria-valuenow", String(value));
-  store.set("split", String(value));
+  showFindWidth();
 }
+function saveSplit(percent) {
+  split(percent);
+  store.set("split", $("splitter").getAttribute("aria-valuenow"));
+}
+addEventListener("resize", layOut);
 $("splitter").onpointerdown = (e) => $("splitter").setPointerCapture(e.pointerId);
 $("splitter").onpointermove = (e) => {
   if (!$("splitter").hasPointerCapture(e.pointerId)) return;
   const left = $("input-pane").getBoundingClientRect().left;
   const right = $("output-pane").getBoundingClientRect().right;
-  split(((e.clientX - left) / (right - left)) * 100);
+  saveSplit(((e.clientX - left) / (right - left)) * 100);
 };
 $("splitter").onkeydown = (e) => {
   const step = { ArrowLeft: -2, ArrowRight: 2 }[e.key];
   if (!step) return;
   e.preventDefault();
-  split(Number($("splitter").getAttribute("aria-valuenow")) + step);
+  saveSplit(Number($("splitter").getAttribute("aria-valuenow")) + step);
 };
 
 function setTheme(theme) {
@@ -701,7 +749,6 @@ for (const button of document.querySelectorAll("dialog .close")) button.onclick 
 
 document.head.append(element("link", { rel: "icon", href: $("icon").src }));
 setTheme(store.get("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-split(Number(store.get("split")) || 38);
 if (narrow.matches || (store.get("settings") ?? (innerWidth < 1280 ? "closed" : "open")) === "closed") {
   $("main").classList.add("no-settings");
   $("settings-toggle").setAttribute("aria-expanded", "false");
@@ -716,6 +763,7 @@ $("examples").append(
 loadOptions();
 buildOptions();
 showOptions();
+layOut();
 showInput();
 
 (async () => {

@@ -10,7 +10,7 @@
 </head>
 <body>
 <header class="bar">
-  <img id="icon" src="{{icon}}" alt="" width="40" height="40">
+  <img id="icon" src="{{icon}}" alt="" width="40" height="40" fetchpriority="high">
   <h1>renkov</h1>
   <p>Trino SQL 포맷터 <span class="version">{{version}}</span></p>
   <div class="tools">
@@ -41,7 +41,7 @@
   <section class="pane" id="output-pane" aria-labelledby="output-title">
     <div class="head">
       <h2 id="output-title">결과</h2>
-      <span id="output-status" role="status"></span>
+      <span id="output-status" role="status">포맷터를 여는 중입니다</span>
       <div class="actions">
         <button type="button" id="save" disabled>파일로 저장</button>
         <button type="button" id="copy" class="primary" disabled><span id="copy-text">결과 복사</span> <kbd>Ctrl+Enter</kbd></button>
@@ -53,8 +53,9 @@
         <input type="range" id="width" min="20" max="200" aria-label="줄 너비" title="끌어서 줄 너비를 바꿉니다">
         <output id="width-value" for="width" aria-hidden="true"></output>
       </div>
+      <button type="button" id="find-width" hidden></button>
     </div>
-    <div class="view" id="view" tabindex="0" aria-label="포맷한 결과">
+    <div class="view" id="view" role="region" tabindex="0" aria-label="포맷한 결과">
       <div class="sheet" id="sheet" hidden>
         <div class="gutter"><pre id="output-gutter" aria-hidden="true"></pre><div id="marks" aria-hidden="true"></div></div>
         <pre id="output"></pre>
@@ -86,26 +87,28 @@
   </aside>
 </main>
 
+<p id="announcement" class="spoken" role="status"></p>
+
 <footer>
   <p>SQL은 이 페이지 밖으로 나가지 않고 저장되지도 않습니다. 설정만 이 브라우저에 남습니다.</p>
 </footer>
 
 <dialog id="transfer" aria-labelledby="transfer-title">
   <h2 id="transfer-title">설정 옮기기</h2>
-  <h3>다른 곳에서 쓰기</h3>
+  <h3><label for="export">다른 곳에서 쓰기</label></h3>
   <div class="targets" role="radiogroup" aria-label="옮길 곳">
     <label><input type="radio" name="target" value="vscode" checked> VS Code</label>
     <label><input type="radio" name="target" value="dbeaver"> DBeaver</label>
     <label><input type="radio" name="target" value="cli"> 명령줄</label>
   </div>
   <p id="export-hint"></p>
-  <textarea id="export" readonly rows="6" aria-label="내보낼 설정"></textarea>
+  <textarea id="export" readonly rows="6"></textarea>
   <button type="button" id="export-copy">설정 복사</button>
   <h3><label for="import">가져오기</label></h3>
-  <p>VS Code의 settings.json, DBeaver의 renkov.properties, 명령줄 옵션 중 하나를 붙여 넣습니다.</p>
+  <p>VS Code의 settings.json, DBeaver의 renkov.properties, 명령줄 옵션 중 하나를 붙여 넣습니다. 지금 설정은 가져온 설정으로 모두 바뀝니다.</p>
   <textarea id="import" rows="4" spellcheck="false" placeholder="line-width=120"></textarea>
   <div class="row">
-    <button type="button" id="import-apply" class="primary" disabled>가져온 설정 쓰기</button>
+    <button type="button" id="import-apply" class="primary" disabled>이 설정으로 바꾸기</button>
     <span id="import-status" role="status"></span>
     <button type="button" class="close">닫기</button>
   </div>
