@@ -865,7 +865,12 @@ FROM
 
 ## 웹 페이지
 
-`renkov.html`을 브라우저로 열면 왼쪽에 넣은 SQL을 포맷한 결과가 오른쪽에 나옵니다. 파일 하나에 포맷터가 모두 들어 있어 설치, 서버, 인터넷이 필요 없습니다. 아직 릴리즈에는 들어 있지 않아 [직접 빌드](#개발)해야 합니다.
+설치하지 않고 브라우저에서 SQL을 포맷합니다. 0.8.0 다음 릴리즈부터 두 가지 방법으로 쓸 수 있습니다.
+
+- https://anarchy54.github.io/renkov/web/ 을 엽니다. 릴리즈할 때마다 새 버전으로 바뀝니다.
+- [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov.html`을 받아 더블 클릭합니다. 파일 하나에 포맷터가 모두 들어 있어 인터넷이 필요 없습니다.
+
+왼쪽에 SQL을 넣으면 포맷한 결과가 바로 옆에 나옵니다.
 
 - SQL은 페이지 밖으로 나가지 않고 저장되지도 않습니다. 페이지의 보안 정책(CSP)이 네트워크 요청을 막습니다. 설정만 그 브라우저에 저장합니다.
 - 결과 위의 눈금자에서 반원을 끌면 줄 너비(`lineWidth`)가 바뀝니다.
@@ -907,7 +912,7 @@ cargo build --profile jar --target wasm32-unknown-unknown -p renkov-wasm
 mvn -f dbeaver/pom.xml package && python3 dbeaver/package.py   # JDK 11 이상
 ```
 
-[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.2.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 VS Code 확장, DBeaver 플러그인, Windows 실행 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다.
+[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.2.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 VS Code 확장, 웹 페이지, DBeaver 플러그인, Windows 실행 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다. 이어서 https://anarchy54.github.io/renkov/ 의 DBeaver 플러그인과 웹 페이지도 새 버전으로 바꿉니다.
 
 ### Trino 공식 파서로 검증하기
 
