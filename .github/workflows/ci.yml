@@ -112,21 +112,27 @@ jobs:
     needs: [test, dbeaver, windows, verify]
     runs-on: ubuntu-latest
     permissions:
-      actions: write
       contents: write
+      pages: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        with:
+          path: built
       - run: |
-          zip -q -j renkov-windows-x64.zip windows/renkov.exe
+          zip -q -j renkov-windows-x64.zip built/windows/renkov.exe
           # The release already exists if the tag was made on the releases page.
           gh release view "$GITHUB_REF_NAME" > /dev/null ||
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "renkov $GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" --clobber vscode/renkov.vsix web/renkov.html dbeaver/* renkov-windows-x64.zip
+          gh release upload "$GITHUB_REF_NAME" --clobber built/vscode/renkov.vsix built/dbeaver/* renkov-windows-x64.zip
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-      # On main, because GitHub Pages does not take deployments from tags.
-      - run: gh workflow run pages.yml --ref main
+      # GitHub Pages does not notice a push from a workflow, so ask for the update.
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tools/pages.sh built/web/renkov.html built/dbeaver/renkov-dbeaver.zip "renkov $GITHUB_REF_NAME"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}

@@ -173,7 +173,7 @@ select a from ;
 
 ## DBeaver
 
-플러그인으로 설치합니다. exe나 DLL이 없는 순수 Java 플러그인입니다. DBeaver 26.3에서 설치와 동작을 확인했습니다.
+플러그인으로 설치합니다. [설치 안내 페이지](https://anarchy54.github.io/renkov/dbeaver/)에도 같은 순서가 있습니다. exe나 DLL이 없는 순수 Java 플러그인입니다. DBeaver 26.3에서 설치와 동작을 확인했습니다.
 
 1. DBeaver 메뉴에서 **Help > Install New Software...** 를 열고 **Add...** 를 누릅니다.
 2. Name에 `renkov`, Location에 `https://anarchy54.github.io/renkov/`를 넣고 **Add** 를 누릅니다. 이 주소에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 받은 `renkov-dbeaver.zip`을 압축을 풀지 않고 **Archive...** 로 고릅니다.
@@ -865,10 +865,9 @@ FROM
 
 ## 웹 페이지
 
-설치하지 않고 브라우저에서 SQL을 포맷합니다. 0.8.0 다음 릴리즈부터 두 가지 방법으로 쓸 수 있습니다.
+설치하지 않고 브라우저에서 SQL을 포맷합니다. https://anarchy54.github.io/renkov/ 을 열면 됩니다. 릴리즈할 때마다 새 버전으로 바뀝니다.
 
-- https://anarchy54.github.io/renkov/web/ 을 엽니다. 릴리즈할 때마다 새 버전으로 바뀝니다.
-- [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov.html`을 받아 더블 클릭합니다. 파일 하나에 포맷터가 모두 들어 있어 인터넷이 필요 없습니다.
+인터넷 없이 쓰려면 페이지 아래의 링크나 [`gh-pages` 브랜치의 `index.html`](https://github.com/anarchy54/renkov/blob/gh-pages/index.html)에서 파일을 내려받아 더블 클릭합니다. 파일 하나에 포맷터가 모두 들어 있습니다. GitHub에서는 오른쪽 위의 내려받기 버튼(**Download raw file**)을 누릅니다.
 
 왼쪽에 SQL을 넣으면 포맷한 결과가 바로 옆에 나옵니다.
 
@@ -912,7 +911,7 @@ cargo build --profile jar --target wasm32-unknown-unknown -p renkov-wasm
 mvn -f dbeaver/pom.xml package && python3 dbeaver/package.py   # JDK 11 이상
 ```
 
-[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.2.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 VS Code 확장, 웹 페이지, DBeaver 플러그인, Windows 실행 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다. 이어서 https://anarchy54.github.io/renkov/ 의 DBeaver 플러그인과 웹 페이지도 새 버전으로 바꿉니다.
+[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.2.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 VS Code 확장, DBeaver 플러그인, Windows 실행 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다. 이어서 `tools/pages.sh`로 `gh-pages` 브랜치에 웹 페이지와 DBeaver 플러그인을 올려 https://anarchy54.github.io/renkov/ 을 새 버전으로 바꿉니다. 이 브랜치는 직접 고치지 않습니다.
 
 ### Trino 공식 파서로 검증하기
 
