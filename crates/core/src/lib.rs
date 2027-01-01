@@ -666,8 +666,11 @@ impl<'a> Formatter<'a> {
             if let Some((at, message)) = problem {
                 if add_error_comments && !message.is_empty() {
                     // The end of the text may move, because white space there is removed.
-                    let to = (tokens[at].start as usize).min(end);
-                    self.write_error(line, &message, &self.text[first.start as usize..to]);
+                    let before = match tokens[at].kind {
+                        Kind::Eof => self.text[first.start as usize..end].trim_ascii_end(),
+                        _ => &self.text[first.start as usize..tokens[at].start as usize],
+                    };
+                    self.write_error(line, &message, before);
                 }
                 self.report(at, message, self.out.len() + (tokens[at].start - first.start) as usize);
             }

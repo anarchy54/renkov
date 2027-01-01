@@ -1141,6 +1141,8 @@ fn error_comment_in_unusual_places() {
         assert_eq!(out.trim_end(), "-- [renkov error] 3:5 unexpected end, expected name\nselect a\nfrom");
         assert_eq!(format(&out, &errors()).text, out);
     }
+    let out = format("alter/* a  \n", &errors()).text;
+    assert_eq!(out, "-- [renkov error] 2:10 unexpected end, expected name\nalter/* a\n");
     // Line breaks stay the same, also if the only one is that of the comment.
     let out = format("-- [renkov error] 1:1 x\r\nselect from", &errors()).text;
     assert_eq!(out, "-- [renkov error] 2:8 unexpected 'from', expected expression\r\nselect from");
