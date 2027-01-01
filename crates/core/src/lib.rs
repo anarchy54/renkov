@@ -647,7 +647,9 @@ impl<'a> Formatter<'a> {
                     }
                 }
                 Err(expected) => {
-                    let found = parser.pos.min(next);
+                    // A word of the next statement is not what is wrong with this one.
+                    let end = if tokens[next].kind == Kind::Eof { next } else { next - 1 };
+                    let found = parser.pos.min(end);
                     problem = Some((found, self.describe(found, expected)));
                 }
             }
@@ -665,10 +667,11 @@ impl<'a> Formatter<'a> {
             let line = self.lead_comments(first, lead, !keep, start > 0 && blank);
             if let Some((at, message)) = problem {
                 if add_error_comments && !message.is_empty() {
-                    // The end of the text may move, because white space there is removed.
-                    let before = match tokens[at].kind {
-                        Kind::Eof => self.text[first.start as usize..end].trim_ascii_end(),
-                        _ => &self.text[first.start as usize..tokens[at].start as usize],
+                    // White space at the end of the text may be removed.
+                    let before = if at < next {
+                        &self.text[first.start as usize..tokens[at].start as usize]
+                    } else {
+                        self.text[first.start as usize..end].trim_ascii_end()
                     };
                     self.write_error(line, &message, before);
                 }
