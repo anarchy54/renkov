@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-r0fwlpTswKLMZ77gtDxp3oJ1g8yC6hMVHKX3CPbECwc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-L/4MtFdK2okWfXJeGkH3iTnC739wCBpRZUZDFFQxW/Y=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>renkov: Trino SQL 포맷터</title>
@@ -184,8 +184,6 @@ legend { padding: 16px 0 6px; font-weight: 600; }
 .option .name { display: block; margin-top: 4px; }
 
 footer { padding: 5px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
-footer a { color: inherit; }
-footer a:hover { color: var(--ink); }
 body.dropping .editor { box-shadow: inset 0 0 0 3px var(--accent); }
 
 dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 20px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); }
@@ -314,7 +312,7 @@ dialog textarea { display: block; width: 100%; margin: 8px 0; padding: 8px 10px;
 <p id="announcement" class="spoken" role="status"></p>
 
 <footer>
-  <p>SQL은 이 페이지 밖으로 나가지 않고 저장되지도 않습니다. 설정만 이 브라우저에 남습니다. <a id="download" download="renkov.html" hidden>인터넷 없이 쓸 HTML 파일 내려받기</a></p>
+  <p>SQL은 이 페이지 밖으로 나가지 않고 저장되지도 않습니다. 설정만 이 브라우저에 남습니다.</p>
 </footer>
 
 <dialog id="transfer" aria-labelledby="transfer-title">
@@ -1239,11 +1237,6 @@ buildOptions();
 showOptions();
 layOut();
 showInput();
-// The page is the file, so an opened file needs no link.
-if (location.protocol.startsWith("http")) {
-  $("download").href = location.pathname;
-  $("download").hidden = false;
-}
 
 (async () => {
   try {
