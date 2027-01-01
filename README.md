@@ -5,7 +5,7 @@ A formatter for [Trino](https://trino.io) SQL: queries, DDL, DML, `WITH FUNCTION
 Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다. 버전마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
 - Trino 문법 전체를 대상으로 합니다. SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
-- SQL의 의미는 바꾸지 않습니다. 공백과 줄바꿈을 정리하고, 키워드·타입·함수 이름의 대소문자를 맞추고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `INT` 같은 타입 이름을 `INTEGER`로, `!=`를 `<>`로 씁니다. 공백과 줄바꿈 정리를 뺀 나머지는 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
+- SQL의 의미는 바꾸지 않습니다. 공백과 줄바꿈을 정리하고 키워드·타입·함수 이름의 대소문자를 맞추고 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고 `INT` 같은 타입 이름을 `INTEGER`로, `!=`를 `<>`로 씁니다. 공백과 줄바꿈 정리를 뺀 나머지는 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고 다르면 원본을 그대로 둡니다.
 - 문법에 맞지 않는 문장은 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
 - `${var}`, `{{ ref('x') }}`, `{% if %}` 같은 템플릿과 `:param`, `?`, DBeaver의 `@set`이 섞인 SQL도 포맷합니다.
 - 명령줄 프로그램으로 620KB짜리 SQL을 포맷하는 데 약 0.05초 걸립니다(Linux x64에서 측정).
@@ -42,9 +42,9 @@ FROM
 
 확장 화면에서 `renkov`를 검색해 설치합니다. [Marketplace 페이지](https://marketplace.visualstudio.com/items?itemName=anarchy54.renkov)에서 설치하거나 `code --install-extension anarchy54.renkov`를 실행해도 됩니다.
 
-Marketplace에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov.vsix`를 받고, 확장 화면의 `…` 메뉴에서 **VSIX에서 설치...** 를 선택합니다.
+Marketplace에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov.vsix`를 받고 확장 화면의 `…` 메뉴에서 **VSIX에서 설치...** 를 선택합니다.
 
-설치하면 `.sql` 파일을 저장할 때 자동으로 포맷됩니다. 따로 설정할 것은 없습니다. 자동 포맷을 끄려면 설정에 다음을 넣습니다.
+설치하면 따로 설정하지 않아도 `.sql` 파일을 저장할 때 자동으로 포맷됩니다. 자동 포맷을 끄려면 설정에 다음을 넣습니다.
 
 ```json
 "[sql]": { "editor.formatOnSave": false }
@@ -143,7 +143,7 @@ WHERE
 | `-- renkov: wrap 3` | 한 줄에 3개씩 열을 맞춥니다. 1이면 짧은 목록도 한 줄에 하나씩 씁니다 |
 | `-- renkov: wrap keep` | 직접 나눈 줄바꿈과 간격을 그대로 둡니다 |
 
-- 주석은 괄호나 `GROUP BY`, `WHERE` 같은 키워드의 다음 줄에 혼자 있어야 하고, 그 목록이나 조건 하나에만 적용됩니다.
+- 주석은 괄호나 `GROUP BY`, `WHERE` 같은 키워드의 다음 줄에 혼자 있어야 하고 그 목록이나 조건 하나에만 적용됩니다.
 - 우선순위는 다음과 같습니다.
   1. `ignore`, `ignore-start`와 `ignore-end` 사이: 원본 그대로 두고 `wrap` 주석도 무시합니다.
   2. `wrap` 주석: 설정보다 우선합니다. `wrap 3`은 `lineWidth`를 넘더라도 한 줄에 3개씩 놓습니다.
@@ -162,15 +162,15 @@ WHERE
 2. Name에 `renkov`, Location에 `https://anarchy54.github.io/renkov/`를 넣고 **Add** 를 누릅니다. 이 주소에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 받은 `renkov-dbeaver.zip`을 압축을 풀지 않고 **Archive...** 로 고릅니다.
 3. `renkov`에 체크합니다. 회사 네트워크에서 외부 접속이 막혀 있으면 아래쪽 **Contact all update sites...** 의 체크를 끕니다.
 4. **Next**, **Finish** 를 차례로 누릅니다. 주소를 신뢰할지 묻는 창(**Trust Authorities**)이 나오면 주소에 체크하고 **Trust Selected** 를 누릅니다. 플러그인에 서명이 없으므로 이어서 나오는 창에서도 **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다.
-5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** (한국어 화면에서는 **편집기 > SQL 편집기 > SQL 포맷**)에서 **Formatter** (**포맷터**)를 `Renkov (trino)`로 바꿉니다. 커서가 있는 쿼리만이 아니라 스크립트 전체를 포맷하려면 **Format active query only** (**활성 쿼리만 서식 지정**)의 체크를 끕니다.
+5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** (한국어 화면에서는 **편집기 > SQL 편집기 > SQL 포맷**)에서 **Formatter** (**포맷터**)를 `Renkov (trino)`로 바꿉니다. 스크립트 전체를 포맷하려면 **Format active query only** (**활성 쿼리만 서식 지정**)의 체크를 끕니다. 켜져 있으면 커서가 있는 쿼리만 포맷합니다.
 
 새 버전은 **Help > Installation Information** 의 **Installed Software** 탭에서 `renkov: Trino SQL Formatter`를 고르고 **Update...** 를 눌러 설치합니다. **Check for Updates** 는 DBeaver 자체만 확인합니다. zip으로 설치했다면 먼저 위 주소를 한 번 추가합니다.
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
-포맷터로 `Renkov (trino)`를 고르면 바로 아래에 옵션이 종류별 탭으로 나타납니다. 바꾸면 미리보기에 바로 반영되고, **Apply** 나 **Apply and Close** 를 눌러야 저장됩니다. DBeaver를 다시 시작하지 않아도 됩니다.
+포맷터로 `Renkov (trino)`를 고르면 바로 아래에 옵션이 종류별 탭으로 나타납니다. 바꾸면 미리보기에 바로 반영되고 **Apply** 나 **Apply and Close** 를 눌러야 저장됩니다. DBeaver를 다시 시작하지 않아도 됩니다.
 
-옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 저장됩니다. 이 파일을 직접 고치거나 다른 PC로 복사해도 됩니다. 쓸 수 있는 이름은 [설정](#설정)에 있습니다. 모르는 이름이나 잘못된 값은 무시합니다.
+옵션은 홈 폴더(Windows는 `C:\Users\이름`)의 `renkov.properties` 파일에 저장되므로 이 파일을 직접 고치거나 다른 PC로 복사해도 됩니다. 쓸 수 있는 이름은 [설정](#설정)에 있고 모르는 이름이나 잘못된 값은 무시합니다.
 
 ```properties
 line-width=120
@@ -179,7 +179,7 @@ comma-style=leading
 break-select=false
 ```
 
-DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 커서가 있는 쿼리를 `;` 없이 플러그인에 넘겨주는데, 플러그인은 뒤에 `;`가 이미 있는지 알 수 없어 `;;`가 될 수 있기 때문입니다. **Format active query only** 를 끄고 항상 스크립트 전체를 포맷한다면 켤 수 있습니다.
+DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 커서가 있는 쿼리를 `;` 없이 플러그인에 넘겨주는데 플러그인은 뒤에 `;`가 이미 있는지 알 수 없어 `;;`가 될 수 있기 때문입니다. **Format active query only** 를 끄고 항상 스크립트 전체를 포맷한다면 켤 수 있습니다.
 
 ### 플러그인을 설치할 수 없을 때
 
@@ -192,7 +192,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 
 ## 설정
 
-설정 이름은 세 곳에서 같습니다. VS Code에서는 앞에 `renkov.`을 붙입니다(`renkov.lineWidth`). DBeaver의 `renkov.properties`와 명령줄에서는 `line-width`처럼 씁니다. 기본값은 어디서나 같고, `addSemicolon`만 DBeaver와 표준 입력에서 꺼져 있습니다.
+설정 이름은 세 곳에서 같습니다. VS Code에서는 앞에 `renkov.`을 붙입니다(`renkov.lineWidth`). DBeaver의 `renkov.properties`와 명령줄에서는 `line-width`처럼 씁니다. 기본값은 어디서나 같고 `addSemicolon`만 DBeaver와 표준 입력에서 꺼져 있습니다.
 
 ### 줄을 나누는 규칙
 
@@ -210,7 +210,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 - 절: `GROUP BY`와 `ORDER BY`(`breakGroupBy`), 조건이 하나인 `ON`(`breakOn`, `onStyle`), 함수의 `RETURN`(`breakReturn`), `SET SESSION`
 - `WHEN`, `IF`, `FILTER` 등에서 `AND`, `OR`로 이어지는 조건(`breakWhen`)
 
-**3. 괄호는 줄 끝에서 열고, 연 줄과 같은 위치에서 닫습니다.** 그 사이의 내용은 한 단계 들여 쓰고, 뒤에 이어지는 `AS`, `ON`, `OVER`, `THEN`은 닫는 괄호와 같은 줄에 둡니다(`breakClosingThen`).
+**3. 괄호는 줄 끝에서 열고 그 줄과 같은 위치에서 닫습니다.** 그 사이의 내용은 한 단계 들여 쓰고 뒤에 이어지는 `AS`, `ON`, `OVER`, `THEN`은 닫는 괄호와 같은 줄에 둡니다(`breakClosingThen`).
 
 - 함수 호출, `OVER (...)`, `FILTER (...)`(`breakArguments`), `IN (...)`·`ARRAY[...]` 같은 값 목록(`breakLists`), 괄호로 묶은 조건(`breakParentheses`), 컬럼 정의 안의 `WITH (...)`, 이름만 있는 컬럼 목록
 - `ON`과 `WHEN` 뒤의 조건 전체가 괄호로 묶여 있으면 `ON (`, `WHEN (`에서 줄을 끝냅니다.
@@ -258,11 +258,11 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `ARRAY<T>` | `ARRAY(T)` |
 | `MAP<K, V>` | `MAP(K, V)` |
 
-타입 자리에서만 바꾸고, 이름이 `int`인 컬럼, 별칭, 함수는 그대로 둡니다. `TIMESTAMP`를 `TIMESTAMP(3)`으로 쓰는 것처럼 생략된 정밀도를 채우지는 않습니다. `NUMERIC`이나 `STRING`처럼 Trino에 없는 타입 이름도 그대로 둡니다.
+타입 자리에서만 바꾸고 이름이 `int`인 컬럼, 별칭, 함수는 그대로 둡니다. `TIMESTAMP`를 `TIMESTAMP(3)`으로 쓰는 것처럼 생략된 정밀도를 채우지는 않습니다. `NUMERIC`이나 `STRING`처럼 Trino에 없는 타입 이름도 그대로 둡니다.
 
 `standardOperators`는 `!=`만 바꿉니다. Trino 문서가 비표준이라고 밝힌 연산자가 이것뿐입니다. 문자열, 주석, 큰따옴표로 감싼 이름 안의 `!=`는 그대로 둡니다.
 
-원본에 없는 괄호를 넣지 않고, 있는 괄호를 빼지도 않습니다. `ARRAY<T>`를 `ARRAY(T)`로 쓰는 것만 예외입니다(`fullTypeNames`).
+원본에 없는 괄호를 넣거나 있는 괄호를 빼지 않습니다. `ARRAY<T>`를 `ARRAY(T)`로 쓰는 것만 예외입니다(`fullTypeNames`).
 
 ### 쿼리의 줄바꿈
 
@@ -272,7 +272,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `breakSelect` | `break-select` | `true` | 컬럼이 하나여도 `SELECT` 아래 줄에 씁니다 |
 | `breakFrom` | `break-from` | `true` | 테이블이 하나여도 `FROM` 아래 줄에 씁니다 |
 | `breakOn` | `break-on` | `false` | 짧아도 `ON`에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가는 조건 하나는 `JOIN`과 같은 줄에 둡니다 |
-| `onStyle` | `on-style` | `trailing` | 나뉘는 `JOIN ... ON 조건`을 `ON` 뒤(`trailing`) 또는 `ON` 앞(`leading`)에서 나눕니다. `trailing`은 조건을 모두 `ON` 아래 줄에 쓰고, `leading`은 `ON`과 첫 조건을 함께 `JOIN` 아래 줄에 씁니다. `MERGE`의 `ON`도 같습니다 |
+| `onStyle` | `on-style` | `trailing` | 나뉘는 `JOIN ... ON 조건`을 `ON` 뒤(`trailing`) 또는 `ON` 앞(`leading`)에서 나눕니다. `trailing`은 조건을 모두 `ON` 아래 줄에 쓰고 `leading`은 `ON`과 첫 조건을 함께 `JOIN` 아래 줄에 씁니다. `MERGE`의 `ON`도 같습니다 |
 | `breakWhere` | `break-where` | `true` | 조건이 짧아도 `WHERE`와 `HAVING` 아래 줄에 씁니다 |
 | `breakConditions` | `break-conditions` | `true` | `WHERE`, `HAVING`, `ON`에서 `AND`, `OR`로 이어지는 조건을 짧아도 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
 | `breakGroupBy` | `break-group-by` | `false` | `GROUP BY`와 `ORDER BY`의 항목을 항상 아래 줄에 한 줄에 하나씩 씁니다. 끄면 줄 너비를 넘을 때만 나눕니다 |
@@ -287,12 +287,12 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `breakWhen` | `break-when` | `true` | `AND`, `OR`로 이어지는 `WHEN` 조건이 줄 너비를 넘으면 `WHERE`처럼 `WHEN` 아래 줄에 한 줄에 하나씩 씁니다. `FILTER (WHERE ...)`, `MERGE`의 `WHEN`, 함수의 `IF`, `WHILE`, `UNTIL`도 같습니다. 끄면 첫 조건을 `WHEN` 뒤에 둡니다 |
 | `breakThen` | `break-then` | `false` | 짧아도 `CASE` 식의 `THEN`에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가지 않는 것이 있을 때만 나눕니다 |
 | `breakAllThen` | `break-all-then` | `true` | `CASE` 식에서 `THEN`을 다음 줄에 써야 하는 `WHEN ... THEN ...`이 하나라도 있으면 모든 `THEN`에서 줄을 바꿉니다. 끄면 들어가지 않는 것만 나눕니다. 안쪽의 다른 `CASE`는 따로 정합니다 |
-| `breakClosingThen` | `break-closing-then` | `false` | 조건이 여러 줄이고 `)`로 시작하는 줄에서 끝날 때도 `THEN`에서 줄을 바꿉니다. 끄면 `) THEN 값`으로 이어 쓰고, 이것 때문에 다른 `THEN`을 내리지 않습니다 |
-| `thenStyle` | `then-style` | `indented` | 한 줄에 들어가지 않는 `CASE` 식에서 `THEN`의 위치입니다. `indented`는 다음 줄에 `WHEN`보다 한 단계 안쪽, `aligned`는 다음 줄에 `WHEN`과 같은 위치이고, 값은 `THEN` 뒤에 붙입니다. `trailing`은 `IF` 문처럼 `THEN`을 조건 끝에 두고 값을 다음 줄에 들여 씁니다 |
+| `breakClosingThen` | `break-closing-then` | `false` | 조건이 여러 줄이고 `)`로 시작하는 줄에서 끝날 때도 `THEN`에서 줄을 바꿉니다. 끄면 `) THEN 값`으로 이어 쓰고 이것 때문에 다른 `THEN`을 내리지 않습니다 |
+| `thenStyle` | `then-style` | `indented` | 한 줄에 들어가지 않는 `CASE` 식에서 `THEN`의 위치입니다. `indented`는 다음 줄에 `WHEN`보다 한 단계 안쪽, `aligned`는 다음 줄에 `WHEN`과 같은 위치입니다. 둘 다 값은 `THEN` 뒤에 붙입니다. `trailing`은 `IF` 문처럼 `THEN`을 조건 끝에 두고 값을 다음 줄에 들여 씁니다 |
 | `breakParentheses` | `break-parentheses` | `true` | 괄호로 묶은 `AND`, `OR` 조건이 줄 너비를 넘으면 괄호 안을 한 단계 들여 써서 한 줄에 하나씩 씁니다. 끄면 첫 조건을 여는 괄호 뒤에, 닫는 괄호를 마지막 조건 뒤에 둡니다 |
 | `breakLists` | `break-lists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 | `breakArguments` | `break-arguments` | `false` | 줄 너비를 넘는 함수 호출은 바로 인자를 한 줄에 하나씩, `OVER (...)`는 절을 한 줄에 하나씩 나눕니다. 끄면 먼저 괄호 안의 한 줄에 모두 모아 봅니다 |
-| `breakAlias` | `break-alias` | `true` | 별칭이 줄 너비를 넘거나 앞의 식이 연산자에서 여러 줄로 나뉘면 `AS`를 다음 줄에 씁니다. 끄면 별칭은 항상 식 뒤에 두고, 넘치면 앞의 식을 나눕니다 |
+| `breakAlias` | `break-alias` | `true` | 별칭이 줄 너비를 넘거나 앞의 식이 연산자에서 여러 줄로 나뉘면 `AS`를 다음 줄에 씁니다. 끄면 별칭은 항상 식 뒤에 두고 넘치면 앞의 식을 나눕니다 |
 | `breakOperators` | `break-operators` | `true` | `+`, `-`, `||`로 이어지는 계산식이 줄 너비를 넘으면 연산자마다 줄을 바꿉니다. `*`, `/`로 묶인 부분은 그것만으로 넘칠 때만 나눕니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 
 ### DDL, DML, 함수의 줄바꿈
@@ -820,11 +820,11 @@ FROM
 `CASE` 식은 다음 순서로 나눕니다.
 
 1. `WHEN ... THEN ...`이 한 줄에 들어가면 한 줄로 씁니다.
-2. 하나라도 들어가지 않으면 그 `CASE`의 모든 `THEN` 앞에서 나누고, `THEN`을 `WHEN`보다 한 단계 안쪽에 씁니다. 값은 항상 `THEN`과 `ELSE` 뒤에 붙입니다.
+2. 하나라도 들어가지 않으면 그 `CASE`의 모든 `THEN` 앞에서 나누고 `THEN`을 `WHEN`보다 한 단계 안쪽에 씁니다. 값은 항상 `THEN`과 `ELSE` 뒤에 붙입니다.
 3. 그래도 넘치는 쪽만 괄호 안을 나눕니다. `AND`, `OR`로 이어지는 조건은 `WHEN` 아래에 한 줄에 하나씩 씁니다.
 4. 조건이 `)`로 시작하는 줄에서 끝나면 `) THEN 값`으로 이어 씁니다. 이것은 2번에서 세지 않습니다.
 
-함수 본문의 `IF`, `CASE` 문과 `MERGE`의 `WHEN`은 뒤에 값이 아니라 문장이 오므로, `THEN`에서 줄을 끝내고 문장을 다음 줄에 씁니다.
+함수 본문의 `IF`, `CASE` 문과 `MERGE`의 `WHEN`은 뒤에 값이 아니라 문장이 오므로 `THEN`에서 줄을 끝내고 문장을 다음 줄에 씁니다.
 
 ```sql
 SELECT
@@ -889,7 +889,7 @@ Trino 문법에서 만든 무작위 SQL에 주석, `-- renkov:` 주석, 템플�
 tools/verify/random.sh        # 다른 SQL로 돌리려면 tools/verify/random.sh 4 5 6
 ```
 
-`tools/verify/run.sh`는 Trino 저장소의 문서와 테스트에서 SQL을 모으고, 포맷 전후의 구문 트리가 같은지 Trino 공식 파서로 확인합니다.
+`tools/verify/run.sh`는 Trino 저장소의 문서와 테스트에서 SQL을 모으고 포맷 전후의 구문 트리가 같은지 Trino 공식 파서로 확인합니다.
 
 ```sh
 tools/verify/run.sh path/to/trino
