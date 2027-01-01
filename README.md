@@ -867,7 +867,7 @@ FROM
 
 설치하지 않고 브라우저에서 SQL을 포맷합니다. https://anarchy54.github.io/renkov/ 을 열면 됩니다. 릴리즈할 때마다 새 버전으로 바뀝니다.
 
-인터넷 없이 쓰려면 페이지 아래의 링크나 [`gh-pages` 브랜치의 `index.html`](https://github.com/anarchy54/renkov/blob/gh-pages/index.html)에서 파일을 내려받아 더블 클릭합니다. 파일 하나에 포맷터가 모두 들어 있습니다. GitHub에서는 오른쪽 위의 내려받기 버튼(**Download raw file**)을 누릅니다.
+인터넷 없이 쓰려면 [`gh-pages` 브랜치의 `index.html`](https://github.com/anarchy54/renkov/blob/gh-pages/index.html)에서 파일을 내려받아 더블 클릭합니다. 오른쪽 위의 내려받기 버튼(**Download raw file**)을 누르면 됩니다. 파일 하나에 포맷터가 모두 들어 있습니다.
 
 왼쪽에 SQL을 넣으면 포맷한 결과가 바로 옆에 나옵니다.
 
