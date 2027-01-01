@@ -1,8 +1,8 @@
 {
   "name": "renkov",
   "displayName": "renkov: Trino SQL Formatter",
-  "description": "Fast formatter for Trino SQL: queries, DDL, DML, WITH FUNCTION, SQL routines, MATCH_RECOGNIZE and more",
-  "version": "0.7.8",
+  "description": "Formatter for Trino SQL: queries, DDL, DML, WITH FUNCTION, SQL routines, MATCH_RECOGNIZE and more",
+  "version": "0.7.9",
   "publisher": "anarchy54",
   "private": true,
   "license": "MIT",

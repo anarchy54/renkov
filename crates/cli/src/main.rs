@@ -25,7 +25,7 @@ Statements that cannot be parsed are left as they are and reported on stderr.
                                  front of it: leading
       --then-style STYLE         THEN of long branches of CASE on the next line, one
                                  level deeper: indented (default), or below WHEN:
-                                 aligned; or behind the condition: trailing
+                                 aligned; or after the condition: trailing
 
 These take true or false:
 
@@ -50,7 +50,7 @@ These take true or false:
       --break-then              always break at THEN of CASE expressions, default false
       --break-all-then          break at every THEN of a CASE expression if one branch
                                 does not fit on one line, default true
-      --break-closing-then      also break at THEN behind a condition that ends with
+      --break-closing-then      also break at THEN after a condition that ends with
                                 a ) on a line of its own, default false
       --break-parentheses       put conditions in parentheses that do not fit on one
                                 line on lines of their own, default true

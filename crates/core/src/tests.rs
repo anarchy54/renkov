@@ -360,7 +360,7 @@ fn parentheses_stay_as_they_are() {
     }
 }
 
-/// The arguments of functions can have a layout as well; `list` was its name in 0.6.0.
+/// The arguments of functions can have a layout as well.
 #[test]
 fn wrap_comments_in_calls() {
     let sql = "SELECT\n    f(\n        -- renkov: wrap 2\n        a, b,\n        g(c, d, e)\n    ),\n    \
@@ -430,7 +430,6 @@ fn conditions_of_when_and_others() {
     assert!(fmt(&body).contains(&format!("IF\n{}        THEN\n            RETURN 1;\n        ELSEIF a THEN\n", lines("            "))));
     let merge = format!("merge into t using s on a = b when matched and {long} then delete");
     assert!(fmt(&merge).ends_with("IS NOT NULL\nTHEN\n    DELETE"), "{}", fmt(&merge));
-    // Parentheses.
     let sql = format!("select 1 from t where a or ({long})");
     assert!(fmt(&sql).ends_with(&format!("OR (\n{}    )", lines("        "))));
     let off = with(&sql, &[("break-parentheses", "false")]);
@@ -708,7 +707,7 @@ fn window_in_calculation() {
 
 #[test]
 fn view_with_wrong_properties() {
-    // This did not come to an end once.
+    // Must not loop forever.
     let sql = "create view a with x as select 1";
     assert_eq!(format(sql, &plain()).problems.len(), 1);
 }

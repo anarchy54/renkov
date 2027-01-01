@@ -102,7 +102,7 @@ function activate(context) {
         result.problems.map((p) => {
           const diagnostic = new vscode.Diagnostic(
             new vscode.Range(document.positionAt(p.start), document.positionAt(p.end)),
-            `Not formatted: ${p.message}`,
+            `${vscode.env.language.startsWith("ko") ? "포맷하지 않음" : "Not formatted"}: ${p.message}`,
             vscode.DiagnosticSeverity.Warning,
           );
           diagnostic.source = "renkov";

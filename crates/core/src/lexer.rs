@@ -59,9 +59,8 @@ pub struct Comment {
     pub own: bool,
     pub blank_before: bool,
     pub col: u32,
-    /// For `{% if %}` the index of its `{% endif %}`; for that and `{% else %}` the index of
-    /// the `{% if %}`, or `NO_TAG`; likewise for other tags. Else the index of the comment
-    /// itself.
+    /// Index of the `{% endif %}` for `{% if %}`, and of the `{% if %}` (or `NO_TAG`) for
+    /// `{% else %}` and `{% endif %}`; other tags alike. Any other comment: its own index.
     pub tag: u32,
 }
 
@@ -188,7 +187,6 @@ pub fn lex(s: &[u8]) -> Lexed {
     let mut lead_from = 0u32;
 
     loop {
-        // Whitespace.
         while i < s.len() {
             match s[i] {
                 b'\n' => {
@@ -208,7 +206,6 @@ pub fn lex(s: &[u8]) -> Lexed {
         let col = (start - line_start) as u32;
         let rest = &s[i..];
 
-        // Comments.
         let comment_end = if rest.starts_with(b"--") {
             let mut e = i;
             while e < s.len() && s[e] != b'\n' {
