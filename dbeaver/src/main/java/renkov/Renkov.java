@@ -84,7 +84,7 @@ final class Renkov {
         List<String> problems = new ArrayList<>();
         if (problemsLength > 0) {
             for (String line : memory.readString(out + 12 + textLength, problemsLength).split("\n")) {
-                problems.add(line.split("\t", 3)[2]);
+                problems.add(line.split("\t")[2]);
             }
         }
         dealloc.apply(out, size);

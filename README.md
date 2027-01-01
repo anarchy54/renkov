@@ -863,6 +863,16 @@ FROM
     customers;
 ```
 
+## 웹 페이지
+
+`renkov.html`을 브라우저로 열면 왼쪽에 넣은 SQL을 포맷한 결과가 오른쪽에 나옵니다. 파일 하나에 포맷터가 모두 들어 있어 설치, 서버, 인터넷이 필요 없습니다. 아직 릴리즈에는 들어 있지 않아 [직접 빌드](#개발)해야 합니다.
+
+- SQL은 페이지 밖으로 나가지 않고 저장되지도 않습니다. 페이지의 보안 정책(CSP)이 네트워크 요청을 막습니다. 설정만 그 브라우저에 저장합니다.
+- 결과 위의 눈금자에서 반원을 끌면 줄 너비(`lineWidth`)가 바뀝니다.
+- 설정은 VS Code와 같습니다. 지금 입력한 SQL의 결과를 바꿀 수 있는 것만 골라 보여 주고 설정을 바꾸면 달라진 줄을 표시합니다.
+- **옮기기** 에서 바꾼 설정을 VS Code, DBeaver, 명령줄의 형식으로 복사하거나 가져옵니다.
+- 결과는 `Ctrl+Enter`로 복사합니다.
+
 ## 명령줄
 
 ```sh
@@ -882,8 +892,9 @@ renkov --help
 | --- | --- |
 | `crates/core` | 토크나이저, 파서, 출력기 (외부 의존성 없음) |
 | `crates/cli` | 명령줄 프로그램 |
-| `crates/wasm` | VS Code 확장과 DBeaver 플러그인에 들어가는 WebAssembly |
+| `crates/wasm` | VS Code 확장, 웹 페이지, DBeaver 플러그인에 들어가는 WebAssembly |
 | `vscode` | VS Code 확장 |
+| `web` | 웹 페이지. `vscode`의 설정과 WebAssembly를 HTML 파일 하나에 넣습니다 |
 | `dbeaver` | DBeaver 플러그인. 빌드할 때 [Chicory](https://chicory.dev)가 WebAssembly를 Java 바이트코드로 바꿉니다 |
 | `tools/verify` | Trino 공식 파서를 이용한 검증 |
 
@@ -891,6 +902,7 @@ renkov --help
 cargo test                               # UPDATE=1을 주면 testdata의 기대 결과를 다시 씁니다
 cargo build --release -p renkov-cli
 (cd vscode && npm install && npm run package && npm test)
+(cd vscode && npm run web)                # web/dist/renkov.html
 cargo build --profile jar --target wasm32-unknown-unknown -p renkov-wasm
 mvn -f dbeaver/pom.xml package && python3 dbeaver/package.py   # JDK 11 이상
 ```

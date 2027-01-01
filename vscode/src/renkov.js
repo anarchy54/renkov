@@ -8,7 +8,8 @@ const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const MAX_IDLE_MEMORY = 16 * 1024 * 1024;
 
 /**
- * @typedef {{ start: number, end: number, message: string }} Problem Offsets in the formatted text.
+ * @typedef {{ start: number, end: number, message: string, original: number }} Problem
+ *   `start` and `end` are offsets in the formatted text, `original` is the start in the original one.
  * @typedef {{ start: number, end: number }} Range
  */
 
@@ -68,8 +69,13 @@ class Renkov {
         .split("\n")
         .filter(Boolean)
         .map((line) => {
-          const [from, to, message] = line.split("\t");
-          return { start: offset(from), end: offset(to), message };
+          const [from, to, message, original] = line.split("\t");
+          return {
+            start: offset(from),
+            end: offset(to),
+            message,
+            original: decoder.decode(input.subarray(0, Number(original))).length,
+          };
         });
       if (wasm.memory.buffer.byteLength > MAX_IDLE_MEMORY) {
         this.wasm = undefined;

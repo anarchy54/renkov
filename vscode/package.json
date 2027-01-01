@@ -372,6 +372,7 @@
   },
   "scripts": {
     "wasm": "node build-wasm.js",
+    "web": "npm run wasm && node ../web/build.js",
     "bundle": "esbuild src/extension.js --bundle --external:vscode --format=cjs --target=es2021 --outfile=dist/extension.js",
     "test": "node --test test/unit.test.js",
     "test:vscode": "node test/run-vscode.js",
