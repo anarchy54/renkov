@@ -24,12 +24,12 @@ WHERE
 GROUP BY 1;
 ```
 
-- **Works right after installation** for `.sql` and `.trino` files. To turn off formatting on save, set `"[sql]": { "editor.formatOnSave": false }`.
-- **Never changes what a query does.** It changes white space and letter case, adds a missing `AS` and `;`, and writes `INTEGER` for `INT` and `<>` for `!=`. Statements with a syntax error stay as they are and are marked in the editor.
-- **Every style choice is a setting**: line width, indentation, case, commas, and where each clause breaks. Search for `renkov` in the settings.
-- **Leave parts alone** with `-- renkov: ignore` above a statement, column or condition, or between `-- renkov: ignore-start` and `-- renkov: ignore-end`.
-- **Choose the layout of a list** with `-- renkov: wrap 3`, `wrap fill` or `wrap keep` above its first value.
-- **Small and local.** It is a WebAssembly module inside the extension. It needs no other program and sends nothing anywhere.
+- Works right after installation for `.sql` and `.trino` files. To turn off formatting on save, set `"[sql]": { "editor.formatOnSave": false }`.
+- Queries keep their meaning. renkov changes white space and letter case, adds a missing `AS` and `;`, and writes `INTEGER` for `INT` and `<>` for `!=`. Statements with a syntax error stay as they are and are marked in the editor.
+- Settings cover line width, indentation, case, commas, and where each clause breaks. Search for `renkov` in the settings.
+- To keep a part as it is, write `-- renkov: ignore` above a statement, column or condition, or put it between `-- renkov: ignore-start` and `-- renkov: ignore-end`.
+- To choose the layout of a list, write `-- renkov: wrap 3`, `wrap fill` or `wrap keep` above its first value.
+- It runs as a WebAssembly module inside the extension, needs no other program and sends nothing anywhere.
 
 [GitHub](https://github.com/anarchy54/renkov#readme) has the full list of settings and rules (in Korean) and a plugin for DBeaver. renkov is not an official Trino project.
 
@@ -37,8 +37,8 @@ GROUP BY 1;
 
 Trino SQL 파일을 저장할 때 자동으로 포맷합니다. SELECT, DDL, DML, `WITH FUNCTION`, SQL 루틴, `MATCH_RECOGNIZE`, `JSON_TABLE`까지 Trino 문법을 지원합니다.
 
-- 설치만 하면 `.sql` 파일에 바로 적용됩니다.
-- 공백, 줄바꿈, 대소문자를 바꾸고 생략된 별칭의 `AS`와 문장 끝에 빠진 `;`를 넣고, `INT`는 `INTEGER`로, `!=`는 `<>`로 바꿉니다. 모두 설정에서 끌 수 있습니다. SQL의 의미는 바꾸지 않습니다.
+- 설치만 하면 `.sql`, `.trino` 파일에 바로 적용됩니다.
+- 공백과 줄바꿈을 정리하고 대소문자를 맞춥니다. 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `INT`는 `INTEGER`로, `!=`는 `<>`로 바꿉니다. 공백과 줄바꿈 정리를 뺀 나머지는 설정에서 끌 수 있습니다. SQL의 의미는 바꾸지 않습니다.
 - 문법에 맞지 않는 문장은 그대로 두고 편집기에 위치를 표시합니다.
 - `-- renkov: ignore` 주석 바로 아래의 문장, 컬럼, 조건 등은 포맷하지 않습니다. 구간은 `-- renkov: ignore-start`와 `-- renkov: ignore-end`로 표시합니다.
 - `-- renkov: wrap fill`, `wrap 3`, `wrap keep` 주석을 목록, 함수 인자, `AND`·`OR` 조건의 첫 값 윗줄에 달아 줄 나누는 방식을 정할 수 있습니다.

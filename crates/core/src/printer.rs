@@ -46,16 +46,12 @@ pub enum Cmd {
     /// whose place is fixed.
     Item { end: u32 },
     GroupEnd,
-    /// Like `Pack` for the commands up to `end`, which are indented after a break. If they
-    /// end with `OVER (..)` or the like, `tail` is the parenthesis, else 0. An `alias` also
-    /// breaks at the end of a broken expression without closing parenthesis, where it would
-    /// be hard to see. With `STAYS` as `tail` it breaks only there.
+    /// `Pack` up to `end`, indented after a break; `tail` is the `(` of a final `OVER (..)` or 0.
+    /// `alias` also breaks after a broken expression without `)`, and only there if `tail` is `STAYS`.
     Wrap { end: u32, tail: u32, alias: bool },
     WrapEnd,
-    /// Space, or a line break if the group closed just before was broken or if what is up to
-    /// `end` does not fit on the rest of the line. What follows is indented if
-    /// `indent` is set. `case` is the same for all branches of a CASE expression, else 0:
-    /// if one of them is broken here, all are.
+    /// Space, or a line break if the group before it was broken or the text up to `end` does not
+    /// fit. Branches of a CASE share `case` (else 0): if one of them breaks here, all do.
     Follow { end: u32, indent: bool, after: After, case: u32 },
     /// In front of the first operator of `a + b + ..`; `end` is the last one. Its `Wrap`s
     /// are all broken if the rest does not fit.
@@ -454,8 +450,7 @@ impl Printer {
     }
 
     /// Prints `cmds` at indentation 0, appending to `buf`.
-    // Not inlined, like the others here, to keep functions small enough for Java's
-    // compiler (see the `jar` profile).
+    // Not inlined, so that Java's compiler takes it (see the `jar` profile).
     #[inline(never)]
     pub fn print(
         &mut self,

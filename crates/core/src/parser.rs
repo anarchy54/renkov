@@ -189,7 +189,7 @@ impl<'a> Parser<'a> {
         self.taken = last + 1;
     }
 
-    // ---- looking at tokens ----
+    // Looking at tokens.
 
     fn at(&self, n: usize) -> &'a Token {
         &self.tokens[(self.pos + n).min(self.tokens.len() - 1)]
@@ -273,7 +273,7 @@ impl<'a> Parser<'a> {
         (t.0..t.1).any(|c| self.comments[c as usize].line)
     }
 
-    // ---- parts that are not formatted ----
+    // Parts that are not formatted.
 
     fn directive(&self, c: u32) -> Option<Directive> {
         let c = &self.comments[c as usize];
@@ -330,9 +330,8 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Puts the source text of all ignored units and of `regions`, pairs of `ignore-start`
-    /// and `ignore-end` comments, in place of their commands. `from` is the first comment
-    /// inside of the statement. Returns whether that was possible for all of them.
+    /// Puts the source text of ignored units and `regions` (start and end comments) in place
+    /// of their commands; `from` is the statement's first comment. False if one was impossible.
     #[inline(never)]
     pub fn write_ignored(&mut self, from: u32, regions: &[(u32, u32)]) -> bool {
         let mut raw: Vec<(u32, u32)> = Vec::new();
@@ -450,7 +449,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // ---- writing commands ----
+    // Writing commands.
 
     fn push(&mut self, c: Cmd) -> usize {
         self.cmds.push(c);
@@ -684,7 +683,7 @@ impl<'a> Parser<'a> {
         r
     }
 
-    // ---- lists ----
+    // Lists.
 
     /// Writes a comma and the break around it. Comments stay next to their item.
     fn comma(&mut self, sep: Sep) {
@@ -1084,7 +1083,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // ---- expressions ----
+    // Expressions.
 
     /// An expression whose `AND`/`OR` lines are indented if they are broken.
     fn expr_in(&mut self) -> R {
@@ -1847,7 +1846,7 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    // ---- function calls ----
+    // Function calls.
 
     fn arguments(&mut self, function: Kw) -> R {
         let json = matches!(
@@ -2244,7 +2243,7 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    // ---- types ----
+    // Types.
 
     /// A word of a type; `INT` becomes `INTEGER`, the only other name that Trino has
     /// (`TypeRegistry`).
@@ -2399,7 +2398,7 @@ impl<'a> Parser<'a> {
         self.data_type()
     }
 
-    // ---- queries ----
+    // Queries.
 
     /// Does the parenthesis `n` tokens ahead contain a query?
     fn is_query(&self, n: usize) -> bool {
@@ -3128,7 +3127,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    // ---- row pattern matching ----
+    // Row pattern matching.
 
     fn match_recognize(&mut self) -> R {
         self.parens(false, |p| {
@@ -3304,7 +3303,7 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    // ---- statements ----
+    // Statements.
 
     pub fn statement(&mut self) -> R {
         self.deeper(Self::statement_inner)?;
@@ -4141,7 +4140,7 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    // ---- SQL routines ----
+    // SQL routines.
 
     fn function_parameters(&mut self) -> R {
         self.parens(false, |p| p.list(Sep::Line, Self::row_field).map(|_| false))

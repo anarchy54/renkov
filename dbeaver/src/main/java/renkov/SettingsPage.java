@@ -47,7 +47,7 @@ public class SettingsPage extends DialogPage implements SQLFormatterConfigurator
     public void createControl(Composite parent) {
         Group group = new Group(parent, SWT.NONE);
         group.addDisposeListener(e -> Options.preview(null));
-        group.setText(KOREAN ? "Renkov 설정" : "Renkov settings");
+        group.setText(KOREAN ? "renkov 설정" : "renkov settings");
         group.setLayout(new GridLayout(2, false));
         group.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
 

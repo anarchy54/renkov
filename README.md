@@ -1,13 +1,14 @@
 # renkov
 
-A fast formatter for [Trino](https://trino.io) SQL: queries, DDL, DML, `WITH FUNCTION`, SQL routines, `MATCH_RECOGNIZE` and templates. It runs in VS Code (format on save), in DBeaver (a pure Java plugin) and on the command line, and every style choice is an option. The rest of this page is in Korean; the tables of [options](#설정) list the names and defaults.
+A formatter for [Trino](https://trino.io) SQL: queries, DDL, DML, `WITH FUNCTION`, SQL routines, `MATCH_RECOGNIZE` and templates. It runs in VS Code (format on save), in DBeaver (a pure Java plugin) and on the command line, and every style choice is an option. The rest of this page is in Korean; the tables of [options](#설정) list the names and defaults.
 
 Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 함께 씁니다. 버전마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
-- **Trino 문법 전체를 대상으로 합니다.** SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
-- **SQL의 의미를 바꾸지 않습니다.** 공백과 줄바꿈, 키워드·타입·함수 이름의 대소문자를 바꾸고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `INT` 같은 타입 이름을 `INTEGER`로, `!=`를 `<>`로 씁니다. 모두 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
-- **틀린 SQL은 건드리지 않습니다.** 문법에 맞지 않는 문장만 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
-- **템플릿을 이해합니다.** `${var}`, `{{ ref('x') }}`, `{% if %}`, `:param`, `?`, DBeaver의 `@set`
+- Trino 문법 전체를 대상으로 합니다. SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
+- SQL의 의미는 바꾸지 않습니다. 공백과 줄바꿈을 정리하고, 키워드·타입·함수 이름의 대소문자를 맞추고, 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고, `INT` 같은 타입 이름을 `INTEGER`로, `!=`를 `<>`로 씁니다. 공백과 줄바꿈 정리를 뺀 나머지는 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고, 다르면 원본을 그대로 둡니다.
+- 문법에 맞지 않는 문장은 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
+- `${var}`, `{{ ref('x') }}`, `{% if %}` 같은 템플릿과 `:param`, `?`, DBeaver의 `@set`이 섞인 SQL도 포맷합니다.
+- 명령줄 프로그램으로 620KB짜리 SQL을 포맷하는 데 약 0.05초 걸립니다(Linux x64에서 측정).
 
 ```sql
 -- 전
@@ -161,7 +162,7 @@ WHERE
 2. Name에 `renkov`, Location에 `https://anarchy54.github.io/renkov/`를 넣고 **Add** 를 누릅니다. 이 주소에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 받은 `renkov-dbeaver.zip`을 압축을 풀지 않고 **Archive...** 로 고릅니다.
 3. `renkov`에 체크합니다. 회사 네트워크에서 외부 접속이 막혀 있으면 아래쪽 **Contact all update sites...** 의 체크를 끕니다.
 4. **Next**, **Finish** 를 차례로 누릅니다. 주소를 신뢰할지 묻는 창(**Trust Authorities**)이 나오면 주소에 체크하고 **Trust Selected** 를 누릅니다. 플러그인에 서명이 없으므로 이어서 나오는 창에서도 **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다.
-5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** 에서 **Formatter** 를 `Renkov (trino)`로 바꿉니다. 커서가 있는 쿼리만이 아니라 스크립트 전체를 포맷하려면 **Format active query only** 의 체크를 끕니다.
+5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** (한국어 화면에서는 **편집기 > SQL 편집기 > SQL 포맷**)에서 **Formatter** (**포맷터**)를 `Renkov (trino)`로 바꿉니다. 커서가 있는 쿼리만이 아니라 스크립트 전체를 포맷하려면 **Format active query only** (**활성 쿼리만 서식 지정**)의 체크를 끕니다.
 
 새 버전은 **Help > Installation Information** 의 **Installed Software** 탭에서 `renkov: Trino SQL Formatter`를 고르고 **Update...** 를 눌러 설치합니다. **Check for Updates** 는 DBeaver 자체만 확인합니다. zip으로 설치했다면 먼저 위 주소를 한 번 추가합니다.
 
@@ -233,7 +234,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | --- | --- | --- | --- |
 | `lineWidth` | `line-width` | `80` | 한 줄의 최대 너비, 20 ~ 1000. 한글은 두 칸으로 셉니다 |
 | `indentWidth` | `indent-width` | `4` | 들여쓰기 한 단계의 칸 수, 1 ~ 16 |
-| `useTabs` | `use-tabs` | `false` | 탭으로 들여씁니다 |
+| `useTabs` | `use-tabs` | `false` | 탭으로 들여 씁니다 |
 | `commaStyle` | `comma-style` | `trailing` | 나뉜 목록의 콤마를 줄 끝(`trailing`) 또는 줄 앞(`leading`)에 둡니다 |
 
 ### 대소문자와 표기
@@ -267,7 +268,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 
 | 설정 (VS Code) | 이름 (DBeaver, 명령줄) | 기본값 | 뜻 |
 | --- | --- | --- | --- |
-| `breakWith` | `break-with` | `true` | CTE와 함수를 `WITH` 아래 줄에 들여써서 씁니다. 끄면 첫 항목을 `WITH`와 같은 줄에서 시작합니다 |
+| `breakWith` | `break-with` | `true` | CTE와 함수를 `WITH` 아래 줄에 들여 써서 씁니다. 끄면 첫 항목을 `WITH`와 같은 줄에서 시작합니다 |
 | `breakSelect` | `break-select` | `true` | 컬럼이 하나여도 `SELECT` 아래 줄에 씁니다 |
 | `breakFrom` | `break-from` | `true` | 테이블이 하나여도 `FROM` 아래 줄에 씁니다 |
 | `breakOn` | `break-on` | `false` | 짧아도 `ON`에서 항상 줄을 바꿉니다. 끄면 한 줄에 들어가는 조건 하나는 `JOIN`과 같은 줄에 둡니다 |
@@ -288,7 +289,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `breakAllThen` | `break-all-then` | `true` | `CASE` 식에서 `THEN`을 다음 줄에 써야 하는 `WHEN ... THEN ...`이 하나라도 있으면 모든 `THEN`에서 줄을 바꿉니다. 끄면 들어가지 않는 것만 나눕니다. 안쪽의 다른 `CASE`는 따로 정합니다 |
 | `breakClosingThen` | `break-closing-then` | `false` | 조건이 여러 줄이고 `)`로 시작하는 줄에서 끝날 때도 `THEN`에서 줄을 바꿉니다. 끄면 `) THEN 값`으로 이어 쓰고, 이것 때문에 다른 `THEN`을 내리지 않습니다 |
 | `thenStyle` | `then-style` | `indented` | 한 줄에 들어가지 않는 `CASE` 식에서 `THEN`의 위치입니다. `indented`는 다음 줄에 `WHEN`보다 한 단계 안쪽, `aligned`는 다음 줄에 `WHEN`과 같은 위치이고, 값은 `THEN` 뒤에 붙입니다. `trailing`은 `IF` 문처럼 `THEN`을 조건 끝에 두고 값을 다음 줄에 들여 씁니다 |
-| `breakParentheses` | `break-parentheses` | `true` | 괄호로 묶은 `AND`, `OR` 조건이 줄 너비를 넘으면 괄호 안을 한 단계 들여써서 한 줄에 하나씩 씁니다. 끄면 첫 조건을 여는 괄호 뒤에, 닫는 괄호를 마지막 조건 뒤에 둡니다 |
+| `breakParentheses` | `break-parentheses` | `true` | 괄호로 묶은 `AND`, `OR` 조건이 줄 너비를 넘으면 괄호 안을 한 단계 들여 써서 한 줄에 하나씩 씁니다. 끄면 첫 조건을 여는 괄호 뒤에, 닫는 괄호를 마지막 조건 뒤에 둡니다 |
 | `breakLists` | `break-lists` | `true` | `IN (...)`, `ARRAY[...]` 같은 값 목록이 줄 너비를 넘으면 한 줄에 하나씩 씁니다. 끄면 한 줄에 들어가는 만큼 채웁니다 |
 | `breakArguments` | `break-arguments` | `false` | 줄 너비를 넘는 함수 호출은 바로 인자를 한 줄에 하나씩, `OVER (...)`는 절을 한 줄에 하나씩 나눕니다. 끄면 먼저 괄호 안의 한 줄에 모두 모아 봅니다 |
 | `breakAlias` | `break-alias` | `true` | 별칭이 줄 너비를 넘거나 앞의 식이 연산자에서 여러 줄로 나뉘면 `AS`를 다음 줄에 씁니다. 끄면 별칭은 항상 식 뒤에 두고, 넘치면 앞의 식을 나눕니다 |
@@ -305,7 +306,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `breakFunctions` | `break-functions` | `true` | 함수의 `RETURNS`, 속성, 구현부를 각각 다른 줄에 씁니다. 끄면 구현부가 `RETURN` 하나인 짧은 함수는 한 줄로 씁니다 |
 | `breakMerge` | `break-merge` | `true` | `MERGE`의 `DELETE`를 `UPDATE`, `INSERT`처럼 항상 `THEN` 아래 줄에 씁니다. 끄면 한 줄에 들어가는 `THEN DELETE`는 한 줄에 둡니다 |
 | `breakReturn` | `break-return` | `true` | 함수의 `RETURN` 값이 한 줄에 들어가지 않으면 `RETURN` 아래 줄에 들여 씁니다. 끄면 값을 `RETURN` 뒤에서 시작하고 괄호 안을 나눕니다 |
-| `indentFunctions` | `indent-functions` | `true` | 함수의 `RETURNS`, 속성, 구현부를 `FUNCTION`보다 한 단계 들여씁니다 |
+| `indentFunctions` | `indent-functions` | `true` | 함수의 `RETURNS`, 속성, 구현부를 `FUNCTION`보다 한 단계 들여 씁니다 |
 
 ### 편집기
 

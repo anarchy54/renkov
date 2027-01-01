@@ -58,7 +58,6 @@ exports.run = async () => {
   assert.equal(diagnostic.source, "renkov");
   assert.equal(diagnostic.range.start.line, 3);
 
-  // Settings are used.
   await vscode.workspace.getConfiguration("renkov").update("keywordCase", "lower", vscode.ConfigurationTarget.Workspace);
   await type(document, " ");
   await document.save();
@@ -68,7 +67,6 @@ exports.run = async () => {
   await document.save();
   assert.ok(document.getText().includes("\nfrom t\n"));
 
-  // Range formatting.
   const range = await open("c.sql", "select  1;\nselect  2;\n");
   const edits = await vscode.commands.executeCommand(
     "vscode.executeFormatRangeProvider",
