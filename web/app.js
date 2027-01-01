@@ -695,7 +695,6 @@ $("import-apply").onclick = () => {
   $("transfer").close();
 };
 
-$("licenses-open").onclick = () => $("licenses").showModal();
 for (const button of document.querySelectorAll("dialog .close")) button.onclick = () => button.closest("dialog").close();
 
 // Start

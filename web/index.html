@@ -15,8 +15,6 @@
   <p>Trino SQL 포맷터 <span class="version">{{version}}</span></p>
   <div class="tools">
     <button type="button" id="theme"></button>
-    <button type="button" id="licenses-open">라이선스</button>
-    <a href="https://github.com/anarchy54/renkov" target="_blank" rel="noopener noreferrer">GitHub</a>
     <button type="button" id="settings-toggle" aria-controls="settings" aria-expanded="true">설정</button>
   </div>
 </header>
@@ -113,13 +111,10 @@
   </div>
 </dialog>
 
-<dialog id="licenses" aria-labelledby="licenses-title">
-  <h2 id="licenses-title">라이선스</h2>
-  <pre tabindex="0">{{licenses}}</pre>
-  <div class="row"><button type="button" class="close">닫기</button></div>
-</dialog>
-
 <noscript><p class="noscript">이 페이지는 JavaScript가 켜져 있어야 동작합니다.</p></noscript>
 <script>{{script}}</script>
+<!--
+{{licenses}}
+-->
 </body>
 </html>

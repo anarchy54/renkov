@@ -55,7 +55,7 @@ h3 { font-size: 14px; margin-top: 20px; }
 code, kbd { font-family: Consolas, D2Coding, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace; font-size: .95em; }
 
 button, select, input[type="number"] { font: inherit; color: inherit; min-height: 30px; padding: 4px 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--paper); white-space: nowrap; }
-button, select, label, input[type="checkbox"], input[type="radio"], a { cursor: pointer; }
+button, select, label, input[type="checkbox"], input[type="radio"] { cursor: pointer; }
 button:hover, select:hover { background: var(--hover); }
 button:active { background: var(--line); }
 button:disabled { color: var(--muted); border-color: var(--line); background: none; cursor: not-allowed; }
@@ -69,9 +69,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .bar h1 { font-size: 20px; line-height: 28px; font-weight: 600; }
 .bar p { color: #b9c6f2; }
 .bar .tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-.bar button, .bar a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border: 1px solid transparent; border-radius: 4px; background: none; color: #fff; text-decoration: none; white-space: nowrap; }
-.bar button:hover, .bar a:hover { background: #1c2b6b; }
-.bar button:active, .bar a:active { background: #2b3d8a; }
+.bar button { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border: 1px solid transparent; border-radius: 4px; background: none; color: #fff; text-decoration: none; white-space: nowrap; }
+.bar button:hover { background: #1c2b6b; }
+.bar button:active { background: #2b3d8a; }
 .bar button[aria-expanded="true"] { border-color: #8fa4ee; }
 .bar :focus-visible { outline-color: #7fd3ff; }
 
@@ -173,8 +173,7 @@ dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); 
 dialog::backdrop { background: rgb(3 11 48 / .55); }
 dialog h2 { font-size: 18px; line-height: 24px; }
 dialog p { margin: 6px 0; color: var(--muted); }
-dialog textarea, dialog pre { display: block; width: 100%; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--input); color: var(--ink); font: var(--mono); resize: vertical; }
-dialog pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; }
+dialog textarea { display: block; width: 100%; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--input); color: var(--ink); font: var(--mono); resize: vertical; }
 .targets { display: flex; gap: 16px; margin-top: 8px; }
 .row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .row .close { margin-left: auto; }
@@ -195,7 +194,7 @@ dialog pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; }
   #settings-close { display: block; }
 }
 @media (max-width: 1024px) and (pointer: coarse), (max-width: 600px) {
-  button, .bar button, .bar a, select, input[type="number"], .option > label, .filter label, .targets label { min-height: 44px; }
+  button, .bar button, select, input[type="number"], .option > label, .filter label, .targets label { min-height: 44px; }
   .option > label { padding: 12px 0; }
   .option .about, .option .undo { width: 44px; min-height: 44px; }
   .strip button { min-height: 44px; }
@@ -211,4 +210,3 @@ dialog pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; }
   .bar { flex-wrap: wrap; }
   .bar .tools { margin-left: 0; flex-wrap: wrap; }
 }
-@media (max-width: 600px) { #licenses-open { padding-left: 6px; padding-right: 6px; } }

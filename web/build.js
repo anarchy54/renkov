@@ -10,7 +10,6 @@ const { gzipSync } = require("node:zlib");
 const root = join(__dirname, "..");
 const read = (/** @type {string} */ path) => readFileSync(join(root, path), "utf8");
 const base64 = (/** @type {Buffer} */ bytes) => bytes.toString("base64");
-const escape = (/** @type {string} */ text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 /** The settings of the VS Code extension, with the short names DBeaver shows. */
 function settings() {
@@ -47,12 +46,16 @@ const script = [
 ].join("\n");
 if (/<\/script|<!--/i.test(script)) throw new Error("the script would end early");
 
+// Only in the source of the page, because the licenses have to go with every copy.
+const licenses = `${read("LICENSE")}\n${read("THIRD-PARTY-NOTICES.txt")}`.trim();
+if (/--!?>/.test(licenses)) throw new Error("the comment would end early");
+
 const parts = {
   scriptHash: `'sha256-${createHash("sha256").update(script).digest("base64")}'`,
   style: read("web/style.css"),
   icon: `data:image/png;base64,${base64(readFileSync(join(root, "dbeaver/site/icon.png")))}`,
   version: JSON.parse(read("vscode/package.json")).version,
-  licenses: escape(`${read("LICENSE")}\n${read("THIRD-PARTY-NOTICES.txt")}`),
+  licenses,
   script,
 };
 const html = read("web/index.html").replace(/\{\{(\w+)\}\}/g, (_, name) => parts[/** @type {keyof typeof parts} */ (name)]);
