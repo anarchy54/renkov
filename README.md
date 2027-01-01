@@ -6,7 +6,7 @@ Trino SQL 포맷터입니다. Rust로 만든 코어 하나를 VS Code 확장(Web
 
 - Trino 문법 전체를 대상으로 합니다. SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
 - SQL의 의미는 바꾸지 않습니다. 공백과 줄바꿈을 정리하고 키워드·타입·함수 이름의 대소문자를 맞추고 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고 `INT` 같은 타입 이름을 `INTEGER`로, `!=`를 `<>`로 씁니다. 공백과 줄바꿈 정리를 뺀 나머지는 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교하고 다르면 원본을 그대로 둡니다.
-- 문법에 맞지 않는 문장은 원본대로 두고 위치를 알려 줍니다. 나머지 문장은 포맷합니다.
+- 문법에 맞지 않는 문장은 원본대로 두고 바로 위에 오류의 위치와 내용을 [주석](#문법-오류-주석)으로 알려 줍니다. 나머지 문장은 포맷합니다.
 - `${var}`, `{{ ref('x') }}`, `{% if %}` 같은 템플릿과 `:param`, `?`, DBeaver의 `@set`이 섞인 SQL도 포맷합니다.
 - 명령줄 프로그램으로 620KB짜리 SQL을 포맷하는 데 약 0.05초 걸립니다(Linux x64에서 측정).
 
@@ -92,7 +92,6 @@ WHERE
 - `-- renkov: ignore-start`와 `-- renkov: ignore-end` 사이는 항목이나 조건의 경계와 맞지 않아도, 여러 문장에 걸쳐도 그대로 둡니다. `ignore-end`가 없으면 파일 끝까지 그대로 둡니다.
 - 식 중간처럼 따로 떼어 낼 것이 없는 곳에 쓰거나 다른 코드와 같은 줄에 쓰면 그 문장 전체를 그대로 둡니다.
 - 뒤에 이유를 적어도 됩니다. 예: `-- renkov: ignore 손으로 정렬함`
-- DBeaver에서 **Format active query only** 가 켜져 있으면 커서가 있는 쿼리만 포맷터로 전달되어 문장 위의 주석이 빠질 수 있습니다. 이때는 이 옵션을 끕니다.
 
 ## 줄 나누는 방식 정하기
 
@@ -153,6 +152,24 @@ WHERE
 - `IN (...)`, `ARRAY[...]`, `ROW(...)`, `(a, b)`, `VALUES`, `SELECT`, `GROUP BY`, `ORDER BY`, `PARTITION BY`, `SET`, `INSERT`의 컬럼 목록, 함수 인자에서 쓸 수 있습니다. 이름 붙은 인자(`a => 1`)와 JSON 함수, `DISTINCT`가 있는 집계 함수에서도 됩니다. 집계 함수 안의 `ORDER BY`는 인자 다음 줄에 따로 놓습니다.
 - 조건에서는 `WHERE`, `HAVING`, `ON`, `CASE`와 `MERGE`의 `WHEN`, `FILTER (WHERE ...)`, 함수의 `IF`·`WHILE`·`UNTIL`, 괄호로 묶은 조건에서 쓸 수 있습니다. 줄은 `AND`, `OR` 앞에서 나누고 `BETWEEN a AND b`는 조건 하나로 셉니다. `AND`와 `OR`가 섞여 있으면 `OR`로 나뉜 조건을 셉니다.
 - `CREATE TABLE`의 컬럼, `WITH (...)` 속성, 타입, 함수의 매개변수처럼 다른 곳에 있거나 `CAST`처럼 콤마 목록이 아니면 보통 주석으로 두고 배치를 바꾸지 않습니다.
+
+## 문법 오류 주석
+
+Trino 문법에 맞지 않아 포맷하지 못한 문장 바로 위에는 오류의 위치와 내용이 주석으로 들어갑니다.
+
+```sql
+SELECT
+    1;
+
+-- [renkov error] 5:15 unexpected ';', expected name
+select a from ;
+```
+
+- `5:15`는 포맷한 결과에서 오류가 난 곳의 줄과 열입니다. 선택한 부분이나 쿼리 하나만 포맷한 DBeaver에서는 그 부분의 첫 줄부터 셉니다.
+- 다시 포맷하면 새 내용으로 바뀌고 문법을 고치면 사라집니다. 직접 지울 필요가 없습니다.
+- `-- renkov:`로 시작하는 주석은 포맷터에 내리는 지시이고 `-- [renkov error]`는 포맷터가 남기는 알림입니다. 포맷할 때 지워지므로 이 모양으로 메모를 적지 마세요.
+- Jinja 템플릿이 있는 파일(dbt)과 `-- renkov: ignore`로 제외한 문장에는 넣지 않습니다.
+- `addErrorComments` 설정으로 끌 수 있습니다. 꺼도 이미 들어간 주석은 다음에 포맷할 때 지웁니다.
 
 ## DBeaver
 
@@ -248,6 +265,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 | `addAs` | `add-as` | `true` | `AS`가 생략된 별칭에 `AS`를 넣습니다 |
 | `standardOperators` | `standard-operators` | `true` | `!=`를 SQL 표준 연산자인 `<>`로 씁니다 |
 | `addSemicolon` | `add-semicolon` | `true` (DBeaver와 표준 입력은 `false`) | 끝에 `;`가 없는 문장에 `;`를 넣습니다. Jinja 템플릿이 있는 파일(dbt)에는 넣지 않습니다 |
+| `addErrorComments` | `add-error-comments` | `true` | 문법 오류로 포맷하지 못한 문장 위에 오류의 위치와 내용을 [주석](#문법-오류-주석)으로 씁니다. 꺼도 전에 넣은 주석은 지웁니다 |
 
 `fullTypeNames`가 바꾸는 이름은 다음 네 가지뿐입니다. 모두 Trino가 완전히 같은 타입으로 다루는 이름입니다.
 
@@ -855,6 +873,8 @@ renkov --help
 ```
 
 표준 입력은 스크립트의 일부일 수 있어서 `;`를 넣지 않습니다. `--add-semicolon true`를 주면 넣습니다.
+
+문법에 맞지 않는 문장은 표준 오류로도 알려 줍니다. 여기에 나오는 줄과 열은 포맷하기 전 파일의 위치입니다.
 
 ## 개발
 

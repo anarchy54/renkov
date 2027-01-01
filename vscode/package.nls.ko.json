@@ -16,6 +16,7 @@
   "addAs": "`AS`가 생략된 별칭에 `AS`를 넣습니다.",
   "standardOperators": "`!=`를 SQL 표준 연산자인 `<>`로 씁니다.",
   "addSemicolon": "끝에 `;`가 없는 문장에 `;`를 넣습니다. Jinja 템플릿이 있는 파일(dbt)에는 넣지 않습니다.",
+  "addErrorComments": "문법 오류로 포맷하지 못한 문장 바로 위에 `-- [renkov error] 3:15 unexpected ')'`처럼 오류의 줄, 열과 내용을 주석으로 씁니다. 다시 포맷하면 새 내용으로 바꾸고 오류를 고치면 지웁니다. Jinja 템플릿이 있는 파일(dbt)에는 넣지 않습니다.",
   "breakWith": "CTE와 함수를 `WITH` 아래 줄에 들여 써서 씁니다. 끄면 첫 항목을 `WITH`와 같은 줄에서 시작합니다.",
   "breakSelect": "컬럼이 하나여도 `SELECT` 아래 줄에 씁니다.",
   "breakFrom": "테이블이 하나여도 `FROM` 아래 줄에 씁니다.",

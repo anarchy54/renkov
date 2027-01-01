@@ -2,7 +2,7 @@
   "name": "renkov",
   "displayName": "renkov: Trino SQL Formatter",
   "description": "Formatter for Trino SQL: queries, DDL, DML, WITH FUNCTION, SQL routines, MATCH_RECOGNIZE and more",
-  "version": "0.7.9",
+  "version": "0.8.0",
   "publisher": "anarchy54",
   "private": true,
   "license": "MIT",
@@ -150,6 +150,12 @@
             "default": true,
             "markdownDescription": "%addSemicolon%",
             "order": 11
+          },
+          "renkov.addErrorComments": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "%addErrorComments%",
+            "order": 12
           }
         }
       },
@@ -160,25 +166,25 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakWith%",
-            "order": 12
+            "order": 13
           },
           "renkov.breakSelect": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakSelect%",
-            "order": 13
+            "order": 14
           },
           "renkov.breakFrom": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakFrom%",
-            "order": 14
+            "order": 15
           },
           "renkov.breakOn": {
             "type": "boolean",
             "default": false,
             "markdownDescription": "%breakOn%",
-            "order": 15
+            "order": 16
           },
           "renkov.onStyle": {
             "type": "string",
@@ -188,37 +194,37 @@
             ],
             "default": "trailing",
             "markdownDescription": "%onStyle%",
-            "order": 16
+            "order": 17
           },
           "renkov.breakWhere": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakWhere%",
-            "order": 17
+            "order": 18
           },
           "renkov.breakConditions": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakConditions%",
-            "order": 18
+            "order": 19
           },
           "renkov.breakGroupBy": {
             "type": "boolean",
             "default": false,
             "markdownDescription": "%breakGroupBy%",
-            "order": 19
+            "order": 20
           },
           "renkov.breakSubqueries": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakSubqueries%",
-            "order": 20
+            "order": 21
           },
           "renkov.breakValues": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakValues%",
-            "order": 21
+            "order": 22
           }
         }
       },
@@ -229,31 +235,31 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakCase%",
-            "order": 22
+            "order": 23
           },
           "renkov.breakWhen": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakWhen%",
-            "order": 23
+            "order": 24
           },
           "renkov.breakThen": {
             "type": "boolean",
             "default": false,
             "markdownDescription": "%breakThen%",
-            "order": 24
+            "order": 25
           },
           "renkov.breakAllThen": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakAllThen%",
-            "order": 25
+            "order": 26
           },
           "renkov.breakClosingThen": {
             "type": "boolean",
             "default": false,
             "markdownDescription": "%breakClosingThen%",
-            "order": 26
+            "order": 27
           },
           "renkov.thenStyle": {
             "type": "string",
@@ -264,37 +270,37 @@
             ],
             "default": "indented",
             "markdownDescription": "%thenStyle%",
-            "order": 27
+            "order": 28
           },
           "renkov.breakParentheses": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakParentheses%",
-            "order": 28
+            "order": 29
           },
           "renkov.breakLists": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakLists%",
-            "order": 29
+            "order": 30
           },
           "renkov.breakArguments": {
             "type": "boolean",
             "default": false,
             "markdownDescription": "%breakArguments%",
-            "order": 30
+            "order": 31
           },
           "renkov.breakAlias": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakAlias%",
-            "order": 31
+            "order": 32
           },
           "renkov.breakOperators": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakOperators%",
-            "order": 32
+            "order": 33
           }
         }
       },
@@ -305,49 +311,49 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakSet%",
-            "order": 33
+            "order": 34
           },
           "renkov.breakColumns": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakColumns%",
-            "order": 34
+            "order": 35
           },
           "renkov.breakProperties": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakProperties%",
-            "order": 35
+            "order": 36
           },
           "renkov.breakTableFunctions": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakTableFunctions%",
-            "order": 36
+            "order": 37
           },
           "renkov.breakFunctions": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakFunctions%",
-            "order": 37
+            "order": 38
           },
           "renkov.breakMerge": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakMerge%",
-            "order": 38
+            "order": 39
           },
           "renkov.breakReturn": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%breakReturn%",
-            "order": 39
+            "order": 40
           },
           "renkov.indentFunctions": {
             "type": "boolean",
             "default": true,
             "markdownDescription": "%indentFunctions%",
-            "order": 40
+            "order": 41
           }
         }
       },
@@ -358,7 +364,7 @@
             "type": "boolean",
             "default": true,
             "markdownDescription": "%showProblems%",
-            "order": 41
+            "order": 42
           }
         }
       }

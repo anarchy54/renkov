@@ -41,6 +41,7 @@ function activate(context) {
         "add-as": config.get("addAs", true),
         "standard-operators": config.get("standardOperators", true),
         "add-semicolon": config.get("addSemicolon", true),
+        "add-error-comments": config.get("addErrorComments", true),
         "break-with": config.get("breakWith", true),
         "break-select": config.get("breakSelect", true),
         "break-from": config.get("breakFrom", true),
