@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{scriptHash}} 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>renkov: Trino SQL 포맷터</title>
+<style>{{style}}</style>
+</head>
+<body>
+<header class="bar">
+  <img id="icon" src="{{icon}}" alt="" width="40" height="40">
+  <h1>renkov</h1>
+  <p>Trino SQL 포맷터 <span class="version">{{version}}</span></p>
+  <div class="tools">
+    <button type="button" id="theme"></button>
+    <button type="button" id="licenses-open">라이선스</button>
+    <a href="https://github.com/anarchy54/renkov" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <button type="button" id="settings-toggle" aria-controls="settings" aria-expanded="true">설정</button>
+  </div>
+</header>
+
+<main id="main">
+  <section class="pane" id="input-pane" aria-labelledby="input-title">
+    <div class="head">
+      <h2 id="input-title"><label for="input">입력</label></h2>
+      <div class="actions">
+        <button type="button" id="open">파일 열기</button>
+        <input type="file" id="file" accept=".sql,.trino,.hql,.txt" hidden>
+        <button type="button" id="clear" disabled>비우기</button>
+      </div>
+    </div>
+    <div class="strip"><span id="input-status" role="status"></span><button type="button" id="next-error" hidden>오류 위치 보기</button></div>
+    <div class="editor">
+      <pre class="gutter" id="input-gutter" aria-hidden="true">1</pre>
+      <textarea id="input" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="select id, name from users" autofocus></textarea>
+    </div>
+  </section>
+
+  <div id="splitter" role="separator" aria-orientation="vertical" aria-label="입력과 결과의 너비" aria-valuemin="20" aria-valuemax="70" tabindex="0"></div>
+
+  <section class="pane" id="output-pane" aria-labelledby="output-title">
+    <div class="head">
+      <h2 id="output-title">결과</h2>
+      <span id="output-status" role="status"></span>
+      <div class="actions">
+        <button type="button" id="save" disabled>파일로 저장</button>
+        <button type="button" id="copy" class="primary" disabled><span id="copy-text">결과 복사</span> <kbd>Ctrl+Enter</kbd></button>
+      </div>
+    </div>
+    <div class="strip ruler">
+      <div id="ruler">
+        <div id="ticks" aria-hidden="true"></div>
+        <input type="range" id="width" min="20" max="200" aria-label="줄 너비" title="끌어서 줄 너비를 바꿉니다">
+        <output id="width-value" for="width" aria-hidden="true"></output>
+      </div>
+    </div>
+    <div class="view" id="view" tabindex="0" aria-label="포맷한 결과">
+      <div class="sheet" id="sheet" hidden>
+        <div class="gutter"><pre id="output-gutter" aria-hidden="true"></pre><div id="marks" aria-hidden="true"></div></div>
+        <pre id="output"></pre>
+        <div id="guide" aria-hidden="true"></div>
+      </div>
+      <div class="empty" id="empty">
+        <p>SQL을 입력하면 포맷한 결과가 여기에 나옵니다.</p>
+        <p>예제로 먼저 볼 수도 있습니다.</p>
+        <div id="examples"></div>
+      </div>
+      <p class="empty" id="failure" role="alert" hidden></p>
+    </div>
+  </section>
+
+  <aside id="settings" aria-labelledby="settings-title">
+    <div class="head">
+      <h2 id="settings-title">설정</h2>
+      <div class="actions">
+        <button type="button" id="transfer-open">옮기기</button>
+        <button type="button" id="reset" disabled>모두 기본값으로</button>
+        <button type="button" id="settings-close">닫기</button>
+      </div>
+    </div>
+    <div class="strip filter" role="radiogroup" aria-label="보여 줄 설정">
+      <label><input type="radio" name="filter" value="relevant" checked> 이 SQL에 영향 있는 것 <span id="relevant-count"></span></label>
+      <label><input type="radio" name="filter" value="all"> 전체 <span id="all-count"></span></label>
+    </div>
+    <div id="options"></div>
+  </aside>
+</main>
+
+<footer>
+  <p>SQL은 이 페이지 밖으로 나가지 않고 저장되지도 않습니다. 설정만 이 브라우저에 남습니다.</p>
+</footer>
+
+<dialog id="transfer" aria-labelledby="transfer-title">
+  <h2 id="transfer-title">설정 옮기기</h2>
+  <h3>다른 곳에서 쓰기</h3>
+  <div class="targets" role="radiogroup" aria-label="옮길 곳">
+    <label><input type="radio" name="target" value="vscode" checked> VS Code</label>
+    <label><input type="radio" name="target" value="dbeaver"> DBeaver</label>
+    <label><input type="radio" name="target" value="cli"> 명령줄</label>
+  </div>
+  <p id="export-hint"></p>
+  <textarea id="export" readonly rows="6" aria-label="내보낼 설정"></textarea>
+  <button type="button" id="export-copy">설정 복사</button>
+  <h3><label for="import">가져오기</label></h3>
+  <p>VS Code의 settings.json, DBeaver의 renkov.properties, 명령줄 옵션 중 하나를 붙여 넣습니다.</p>
+  <textarea id="import" rows="4" spellcheck="false" placeholder="line-width=120"></textarea>
+  <div class="row">
+    <button type="button" id="import-apply" class="primary" disabled>가져온 설정 쓰기</button>
+    <span id="import-status" role="status"></span>
+    <button type="button" class="close">닫기</button>
+  </div>
+</dialog>
+
+<dialog id="licenses" aria-labelledby="licenses-title">
+  <h2 id="licenses-title">라이선스</h2>
+  <pre tabindex="0">{{licenses}}</pre>
+  <div class="row"><button type="button" class="close">닫기</button></div>
+</dialog>
+
+<noscript><p class="noscript">이 페이지는 JavaScript가 켜져 있어야 동작합니다.</p></noscript>
+<script>{{script}}</script>
+</body>
+</html>

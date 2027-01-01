@@ -21,7 +21,8 @@ pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
 ///
 /// The result consists of three little-endian u32 (its own size, the length of the
 /// text and the length of the problems), followed by the text and the problems
-/// (one line each: start and end in the formatted text and the message, separated by tabs).
+/// (one line each: start and end in the formatted text, the message and the start in the
+/// original text, separated by tabs).
 /// `start..end` limits formatting to the statements in that range.
 ///
 /// # Safety
@@ -46,7 +47,7 @@ pub unsafe extern "C" fn format(
     let result = format_range(text, range, &opts);
     let mut problems = String::new();
     for p in &result.problems {
-        problems += &format!("{}\t{}\t{}\n", p.formatted_start, p.formatted_start + p.end - p.start, p.message.replace(['\n', '\t'], " "));
+        problems += &format!("{}\t{}\t{}\t{}\n", p.formatted_start, p.formatted_start + p.end - p.start, p.message.replace(['\n', '\t'], " "), p.start);
     }
     let size = 12 + result.text.len() + problems.len();
     let mut out = Vec::with_capacity(size);

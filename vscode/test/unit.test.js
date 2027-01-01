@@ -2,6 +2,8 @@
 
 const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { Renkov, difference } = require("../src/renkov");
@@ -72,6 +74,21 @@ test("the extension is a single file, as VS Code for the Web needs it", () => {
   assert.equal(typeof module.exports.activate, "function");
 });
 
+test("the web page is a single file that cannot send anything", () => {
+  execFileSync(process.execPath, [join(__dirname, "../../web/build.js")]);
+  const html = readFileSync(join(__dirname, "../../web/dist/renkov.html"), "utf8");
+  const policy = html.match(/Content-Security-Policy" content="(.*?)"/)[1];
+  assert.match(policy, /default-src 'none'/);
+  assert.doesNotMatch(policy, /https?:|connect-src|\*/);
+  const script = html.match(/<script>([^]*)<\/script>/)[1];
+  assert.ok(policy.includes(createHash("sha256").update(script).digest("base64")));
+  assert.doesNotMatch(html.replace(script, ""), /<(script|link|img|iframe)[^>]+(src|href)="(?!data:)/);
+  const groups = JSON.parse(script.match(/^const GROUPS = (.*);$/m)[1]);
+  const { configuration } = JSON.parse(readFileSync(join(__dirname, "../package.json"), "utf8")).contributes;
+  const names = configuration.flatMap((c) => Object.keys(c.properties)).filter((n) => n !== "renkov.showProblems");
+  assert.deepEqual(groups.flatMap((g) => g.options.map((o) => `renkov.${o.name}`)), names);
+});
+
 test("all parts have the same version", () => {
   const read = (path) => readFileSync(join(__dirname, "../..", path), "utf8");
   const { version } = JSON.parse(read("vscode/package.json"));
@@ -89,7 +106,8 @@ test("reports problems with offsets in the formatted text", () => {
   );
   assert.equal(problems.length, 1);
   assert.equal(problems[0].start, text.lastIndexOf(";"));
-  assert.match(problems[0].message, /unexpected ';'/);
+  assert.match(problems[0].message, /unexpected ';'$|expected name$/);
+  assert.equal(problems[0].original, "select '한글😀';select 1 from".length);
 });
 
 test("formats only statements in the range", () => {

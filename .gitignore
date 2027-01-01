@@ -3,6 +3,7 @@ node_modules
 *.vsix
 vscode/renkov.wasm
 vscode/dist
+web/dist
 vscode/CHANGELOG.md
 vscode/LICENSE
 vscode/THIRD-PARTY-NOTICES.txt
