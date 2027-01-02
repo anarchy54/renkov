@@ -10,6 +10,11 @@ const { gzipSync } = require("node:zlib");
 const root = join(__dirname, "..");
 const read = (/** @type {string} */ path) => readFileSync(join(root, path), "utf8");
 const base64 = (/** @type {Buffer} */ bytes) => bytes.toString("base64");
+/**
+ * A picture of brand/ as an address, because the page has to be one file. PNG, not SVG: with an
+ * SVG in the page, Chromium on Linux makes lines with bold words higher than their line numbers.
+ */
+const picture = (/** @type {string} */ name) => `data:image/png;base64,${base64(readFileSync(join(root, "brand", name)))}`;
 
 /** The settings of the VS Code extension, with the short names DBeaver shows. */
 function settings() {
@@ -53,7 +58,8 @@ if (/--!?>/.test(licenses)) throw new Error("the comment would end early");
 const parts = {
   scriptHash: `'sha256-${createHash("sha256").update(script).digest("base64")}'`,
   style: read("web/style.css"),
-  icon: `data:image/png;base64,${base64(readFileSync(join(root, "web/icon.png")))}`,
+  icon: picture("symbol-dark-96.png"), // the header is dark in both themes
+  favicon: picture("symbol-light-96.png"),
   version: JSON.parse(read("vscode/package.json")).version,
   licenses,
   script,

@@ -1,7 +1,7 @@
-/* The colors come from the icon: a night sky, blue rays and a pale sun. */
+/* The colors come from the symbol in brand/: navy #050b31, cobalt #1232d3 and the ice blue #88eafc of the rays. */
 :root {
   color-scheme: light;
-  --night: #030b30;
+  --night: #050b31;
   --chrome: #e8edfa;
   --input: #f5f7fd;
   --paper: #fff;
@@ -10,12 +10,12 @@
   --line: #c6d0eb;
   --edge: #7883ab;
   --hover: #d6dff6;
-  --accent: #1746c9;
-  --accent-hover: #10359c;
+  --accent: #1232d3;
+  --accent-hover: #0d259e;
   --on-accent: #fff;
-  --mark: #1746c9;
+  --mark: #1232d3;
   --danger: #b3261e;
-  --keyword: #1746c9;
+  --keyword: #1232d3;
   --type: #0b6a86;
   --function: #6b3aa8;
   --literal: #8f4300;
@@ -34,11 +34,11 @@
   --hover: #1b2960;
   --accent: #9db8ff;
   --accent-hover: #c2d2ff;
-  --on-accent: #030b30;
-  --mark: #7fd3ff;
+  --on-accent: #050b31;
+  --mark: #88eafc;
   --danger: #ffb0a6;
   --keyword: #9db8ff;
-  --type: #7fd3ff;
+  --type: #88eafc;
   --function: #d3b4ff;
   --literal: #ffc48a;
   --comment: #95a2cf;
@@ -79,7 +79,7 @@ label:has(> input:disabled) { color: var(--muted); }
 .bar button:hover { background: #1c2b6b; }
 .bar button:active { background: #2b3d8a; }
 .bar button[aria-expanded="true"] { border-color: #8fa4ee; }
-.bar :focus-visible { outline-color: #7fd3ff; }
+.bar :focus-visible { outline-color: #88eafc; }
 
 main { display: grid; grid-template-columns: minmax(0, var(--split, 38fr)) 7px minmax(0, var(--rest, 62fr)) 316px; min-height: 0; }
 main.no-settings { grid-template-columns: minmax(0, var(--split, 38fr)) 7px minmax(0, var(--rest, 62fr)); }
