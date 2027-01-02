@@ -58,8 +58,9 @@ if (/--!?>/.test(licenses)) throw new Error("the comment would end early");
 const parts = {
   scriptHash: `'sha256-${createHash("sha256").update(script).digest("base64")}'`,
   style: read("web/style.css"),
-  icon: picture("symbol-dark-96.png"), // the header is dark in both themes
+  logo: picture("logo-horizontal-dark-120.png"), // the header is dark in both themes
   favicon: picture("symbol-light-96.png"),
+  darkFavicon: picture("symbol-dark-96.png"),
   version: JSON.parse(read("vscode/package.json")).version,
   licenses,
   script,
