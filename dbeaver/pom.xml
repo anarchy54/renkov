@@ -122,7 +122,7 @@
                   <mainClass>renkov.Main</mainClass>
                   <manifestEntries>
                     <Bundle-ManifestVersion>2</Bundle-ManifestVersion>
-                    <Bundle-Name>renkov: Trino SQL Formatter</Bundle-Name>
+                    <Bundle-Name>Renkov: Trino SQL Formatter</Bundle-Name>
                     <Bundle-SymbolicName>renkov.dbeaver;singleton:=true</Bundle-SymbolicName>
                     <Bundle-Version>${project.version}</Bundle-Version>
                     <Bundle-Vendor>anarchy54</Bundle-Vendor>

@@ -3,7 +3,7 @@ use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
 const HELP: &str = "\
-renkov - formatter for Trino SQL
+Renkov - formatter for Trino SQL
 
 usage: renkov [options] [file]...
 

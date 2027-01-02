@@ -56,7 +56,7 @@ exports.run = async () => {
   assert.equal(broken.getText(), `SELECT\n    1;\n\n${comment}select a from ;\n`);
   await sleep(200);
   const [diagnostic] = vscode.languages.getDiagnostics(broken.uri);
-  assert.equal(diagnostic.source, "renkov");
+  assert.equal(diagnostic.source, "Renkov");
   assert.equal(diagnostic.range.start.line, 4);
 
   await vscode.workspace.getConfiguration("renkov").update("keywordCase", "lower", vscode.ConfigurationTarget.Workspace);

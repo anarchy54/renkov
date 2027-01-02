@@ -112,11 +112,11 @@ Marketplace에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/
 
 1. DBeaver 메뉴에서 **Help > Install New Software...** 를 열고 **Add...** 를 누릅니다.
 
-2. Name에 `renkov`, Location에 `https://anarchy54.github.io/renkov/`를 넣고 **Add** 를 누릅니다.
+2. Name에 `Renkov`, Location에 `https://anarchy54.github.io/renkov/`를 넣고 **Add** 를 누릅니다.
 
    이 주소에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 받은 `renkov-dbeaver.zip`을 압축된 그대로 **Archive...** 로 고릅니다.
 
-3. `renkov`에 체크합니다.
+3. **Renkov** 에 체크합니다.
 
    회사 네트워크에서 외부 접속이 막혀 있으면 아래쪽 **Contact all update sites...** 의 체크를 끕니다.
 
@@ -133,7 +133,7 @@ Marketplace에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/
 
 ### 플러그인 업데이트
 
-1. **Help > Installation Information** 의 **Installed Software** 탭에서 `renkov: Trino SQL Formatter`를 고르고 **Update...** 를 누릅니다.
+1. **Help > Installation Information** 의 **Installed Software** 탭에서 **Renkov: Trino SQL Formatter** 를 고르고 **Update...** 를 누릅니다.
 
 2. 처음 설치할 때처럼 **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다.
 
