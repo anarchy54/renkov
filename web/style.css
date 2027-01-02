@@ -29,22 +29,22 @@
   --mono: 13px/20px Consolas, D2Coding, "Cascadia Mono", Menlo, "DejaVu Sans Mono", "Malgun Gothic", monospace;
 }
 :root[data-theme="dark"] {
-  /* The brand colors at full strength are for small things. The large surfaces are a muted navy, easy on the eyes. */
+  /* The content is the usual dark gray. The blue of the brand is only for the header and for what stands out. */
   color-scheme: dark;
   --night: #050b31;
   --bar-muted: #b9c6f2;
   --bar-hover: #1c2b6b;
   --bar-active: #2b3d8a;
   --bar-edge: #8fa4ee;
-  --chrome: #1a1f30;
-  --input: #151927;
-  --paper: #10131e;
-  --ink: #dfe3f0;
-  --muted: #a2a9c0;
-  --beyond: #1a1f30;
-  --line: #2e3550;
-  --edge: #6c7697;
-  --hover: #2a3251;
+  --chrome: #252526;
+  --input: #1e1e1e;
+  --paper: #1e1e1e;
+  --ink: #e0e0e0;
+  --muted: #a8a8a8;
+  --beyond: #252526;
+  --line: #3a3a3a;
+  --edge: #7a7a7a;
+  --hover: #383838;
   --accent: #8fabff;
   --fill: #3e5ff0;
   --fill-hover: #2c4bdc;
@@ -55,7 +55,7 @@
   --type: #88eafc;
   --function: #cdb2f7;
   --literal: #f0c08f;
-  --comment: #8c95b3;
+  --comment: #969696;
 }
 /* One column of the code font, as a length that smaller texts in the ruler can use too. */
 @property --cell { syntax: "<length>"; inherits: true; initial-value: 7px; }
