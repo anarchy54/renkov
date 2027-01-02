@@ -40,6 +40,13 @@ select count(*) from orders`,
   },
 ];
 
+/** Shown while the input is empty, with its result, so that the settings have something to act on. */
+const SAMPLE = `select u.id, u.name, sum(o.amount) total,
+count(*) filter (where o.status in ('paid','sent')) cnt
+from users u left join orders o on u.id=o.user_id
+where u.joined_at>=date '2026-01-01' and u.age!=0
+group by 1,2 order by 3 desc limit 10`;
+
 const input = $("input");
 const view = $("view");
 
@@ -62,6 +69,8 @@ const store = {
 let renkov;
 let options = { ...STANDARD };
 let result = { text: "", problems: [] };
+/** The text in the result pane: the result, or that of the sample. */
+let shown = "";
 let file = { name: "query.sql", crlf: false };
 let nextProblem = 0;
 /** The result that the marked lines are compared with. */
@@ -92,7 +101,7 @@ function loadOptions() {
 function setOptions(changes) {
   // While a number moves step by step, the marks show what it changed since the first step.
   const number = Object.keys(changes).length === 1 && OPTIONS.find((o) => o.id in changes && o.max)?.id;
-  if (!number || number !== marked.number) marked = { number, text: result.text };
+  if (!number || number !== marked.number) marked = { number, text: shown };
   Object.assign(options, changes);
   store.set("options", JSON.stringify(Object.fromEntries(changedOptions().map((o) => [o.id, options[o.id]]))));
   showOptions();
@@ -336,7 +345,8 @@ const numbers = (count) => Array.from({ length: count }, (_, i) => i + 1).join("
 
 function fail(error) {
   console.error(error);
-  $("sheet").hidden = $("empty").hidden = true;
+  $("sheet").hidden = true;
+  shown = "";
   $("failure").hidden = false;
   $("failure").textContent = `포맷하지 못했습니다. 입력한 SQL은 그대로 있습니다. (${error.message ?? error})`;
   $("copy").disabled = $("save").disabled = true;
@@ -349,41 +359,40 @@ function format(settingsChanged = false) {
   const source = input.value;
   const empty = !source.trim();
   $("clear").disabled = !source;
-  const previous = result.text;
+  const previous = shown;
   if (!settingsChanged) marked = { number: "", text: "" };
   try {
     result = empty ? { text: "", problems: [] } : renkov.format(source, options);
     $("failure").hidden = true;
-    $("empty").hidden = !empty;
-    $("sheet").hidden = empty;
+    $("examples").hidden = !!source;
+    $("sheet").hidden = false;
+    $("sheet").classList.toggle("sample", empty);
+    shown = empty ? renkov.format(SAMPLE, options).text : result.text;
     $("copy").disabled = $("save").disabled = empty;
-    if (!empty && (result.text !== previous || !$("output").firstChild)) {
-      if (result.text.length > DETAIL_LIMIT) $("output").textContent = result.text;
-      else $("output").innerHTML = highlight(source, result.text);
+    if (shown !== previous) {
+      if (shown.length > DETAIL_LIMIT) $("output").textContent = shown;
+      else $("output").innerHTML = highlight(empty ? SAMPLE : source, shown);
     }
   } catch (error) {
     result = { text: "", problems: [] };
     fail(error);
     return;
   }
-  const changed = settingsChanged && marked.text && !empty ? changedLines(marked.text, result.text) : [];
+  const changed = settingsChanged && marked.text ? changedLines(marked.text, shown) : [];
   markLines(changed);
-  if (!empty) {
-    const count = lineCount(result.text);
-    $("output-gutter").textContent = numbers(count);
-    $("output-status").textContent = changed.length
-      ? `${count}줄 중 ${changed.length}줄 바뀜`
+  const count = lineCount(shown);
+  $("output-gutter").textContent = numbers(count);
+  $("output-status").textContent = changed.length
+    ? `${count}줄 중 ${changed.length}줄 바뀜`
+    : empty
+      ? "예시 SQL의 결과"
       : result.text === source
         ? `${count}줄, 입력과 같음`
         : `${count}줄`;
-    alignRuler();
-    const first = changed[0] * LINE;
-    if (changed.length && !changed.some((l) => l * LINE >= view.scrollTop && (l + 2) * LINE <= view.scrollTop + view.clientHeight)) {
-      view.scrollTop = first - view.clientHeight / 3;
-    }
-  } else {
-    $("output-status").textContent = "";
-    alignRuler();
+  alignRuler();
+  const first = changed[0] * LINE;
+  if (changed.length && !changed.some((l) => l * LINE >= view.scrollTop && (l + 2) * LINE <= view.scrollTop + view.clientHeight)) {
+    view.scrollTop = first - view.clientHeight / 3;
   }
   nextProblem = 0;
   showInput();
@@ -416,7 +425,8 @@ function showInput() {
     const message = result.text.includes("-- [renkov error]") ? "" : `: ${problems[0].message}`;
     status.textContent = `문법 오류로 포맷하지 못한 문장 ${problems.length}개${message}`;
   } else {
-    status.textContent = text ? `${lines.length}줄` : "SQL을 붙여 넣거나 파일을 끌어다 놓으세요";
+    const open = matchMedia("(pointer: coarse)").matches ? "파일을 여세요" : "파일을 끌어다 놓으세요";
+    status.textContent = text ? `${lines.length}줄` : `SQL을 붙여 넣거나 ${open}`;
   }
   status.title = problems.length ? status.textContent : "";
   $("next-error").hidden = !problems.length;
@@ -759,10 +769,14 @@ if (narrow.matches || (store.get("settings") ?? (innerWidth < 1280 ? "closed" : 
   $("main").classList.add("no-settings");
   $("settings-toggle").setAttribute("aria-expanded", "false");
 }
+input.placeholder = SAMPLE;
 $("examples").append(
   ...EXAMPLES.map(({ name, sql }) => {
     const button = element("button", { type: "button", textContent: name });
-    button.onclick = () => setInput(sql);
+    button.onclick = () => {
+      file = { name: "query.sql", crlf: false };
+      setInput(sql);
+    };
     return button;
   }),
 );

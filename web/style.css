@@ -7,6 +7,7 @@
   --paper: #fff;
   --ink: #0b153f;
   --muted: #4a5580;
+  --beyond: #edf1fb;
   --line: #c6d0eb;
   --edge: #7883ab;
   --hover: #d6dff6;
@@ -14,6 +15,7 @@
   --accent-hover: #0d259e;
   --on-accent: #fff;
   --mark: #1232d3;
+  --ray: #2f9fe0;
   --danger: #b3261e;
   --keyword: #1232d3;
   --type: #0b6a86;
@@ -29,6 +31,7 @@
   --paper: #050d2c;
   --ink: #e4eaff;
   --muted: #a6b3dd;
+  --beyond: #0c1745;
   --line: #25326a;
   --edge: #6b7ab5;
   --hover: #1b2960;
@@ -36,6 +39,7 @@
   --accent-hover: #c2d2ff;
   --on-accent: #050b31;
   --mark: #88eafc;
+  --ray: #88eafc;
   --danger: #ffb0a6;
   --keyword: #9db8ff;
   --type: #88eafc;
@@ -59,6 +63,7 @@ button, select, label, input[type="checkbox"], input[type="radio"] { cursor: poi
 button:hover, select:hover { background: var(--hover); }
 button:active { background: var(--line); }
 button:disabled { color: var(--muted); border-color: var(--line); background: none; cursor: not-allowed; }
+.quiet, .quiet:disabled { border-color: transparent; background: none; }
 .primary:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .primary:not(:disabled):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .primary kbd { margin-left: 4px; font-weight: 400; }
@@ -82,7 +87,7 @@ label:has(> input:disabled) { color: var(--muted); }
 .bar button[aria-expanded="true"] { border-color: #8fa4ee; }
 .bar :focus-visible { outline-color: #88eafc; }
 
-main { display: grid; grid-template-columns: minmax(0, var(--split, 38fr)) 7px minmax(0, var(--rest, 62fr)) 316px; min-height: 0; }
+main { display: grid; grid-template-columns: minmax(0, var(--split, 38fr)) 7px minmax(0, var(--rest, 62fr)) 340px; min-height: 0; }
 main.no-settings { grid-template-columns: minmax(0, var(--split, 38fr)) 7px minmax(0, var(--rest, 62fr)); }
 main.no-settings #settings { display: none; }
 .pane, #settings { display: grid; grid-template-rows: 46px 32px minmax(0, 1fr); min-width: 0; min-height: 0; }
@@ -98,17 +103,19 @@ main.no-settings #settings { display: none; }
 #splitter::after { content: ""; width: 3px; height: 32px; border-radius: 2px; background: var(--edge); }
 #splitter:hover, #splitter:focus-visible { background: var(--accent); outline-offset: 0; }
 
-.editor { display: grid; grid-template-columns: auto minmax(0, 1fr); background: var(--input); min-height: 0; }
-.editor:focus-within { box-shadow: inset 0 -2px var(--accent); }
+.editor { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); background: var(--input); min-height: 0; }
+.editor:focus-within { box-shadow: inset 0 2px var(--accent); }
 pre { margin: 0; }
 .gutter, .gutter pre { font: var(--mono); color: var(--muted); text-align: right; user-select: none; }
 .editor .gutter { min-width: 48px; padding: 8px 8px 24px 8px; overflow: hidden; }
 .gutter b { color: var(--danger); text-decoration: underline; }
 #input { display: block; width: 100%; height: 100%; margin: 0; padding: 8px 12px 24px 8px; border: 0; outline: 0; resize: none; background: none; color: var(--ink); font: var(--mono); tab-size: 4; white-space: pre; overflow: auto; }
+#examples { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 12px; }
+#examples span { width: 100%; color: var(--muted); }
 #input::placeholder { color: var(--muted); opacity: 1; }
 #input::selection, #output::selection, #output ::selection { background: var(--accent); color: var(--on-accent); }
 
-/* The ruler: the sun on the horizon is the line width. */
+/* The ruler: the sun on the horizon is the line width. Its rays come out while it is in use. */
 .ruler { position: relative; padding: 0; align-items: stretch; }
 #find-width { position: absolute; right: 6px; top: 4px; }
 #ruler { position: relative; flex: none; --cell: 1ch; width: calc(220ch + 96px); font: var(--mono); --start: calc(var(--gutter, 48px) + 8px); }
@@ -124,6 +131,9 @@ pre { margin: 0; }
 #width::-moz-range-thumb { width: var(--sun); height: 19px; transform: translateY(3px); border: 0; border-radius: 19px 19px 0 0; background: var(--accent); }
 #width:hover::-webkit-slider-thumb { background: var(--accent-hover); }
 #width:hover::-moz-range-thumb { background: var(--accent-hover); }
+#ruler::after { content: ""; position: absolute; bottom: 0; left: calc(var(--start) + min(var(--col), 200) * var(--cell) - 32px); width: 64px; height: 32px; background: repeating-conic-gradient(from -90deg at 50% 100%, transparent 3deg, var(--ray) 4deg 32deg, transparent 33deg 36deg); mask: radial-gradient(circle at 50% 100%, transparent 21px, #000 21.5px 31px, transparent 31.5px); transform-origin: 50% 100%; scale: .6; opacity: 0; transition: scale .16s ease-out, opacity .16s; pointer-events: none; }
+#ruler:has(#width:is(:hover, :active, :focus-visible))::after { scale: 1; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #ruler::after { transition: none; } }
 #width:focus-visible { outline: none; }
 #width:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
 #width:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -133,7 +143,8 @@ pre { margin: 0; }
 .view:focus-visible { outline-offset: -2px; }
 .sheet { position: relative; display: grid; grid-template-columns: auto 1fr; width: max-content; min-width: 100%; min-height: 100%; }
 .sheet .gutter { position: sticky; left: 0; z-index: 1; min-width: 48px; padding: 8px 8px 24px; background: var(--paper); }
-#output { font: var(--mono); tab-size: var(--tab, 4); padding: 8px 24px 24px 8px; }
+/* The paper is as wide as the line width, so a line that is too long visibly leaves it. */
+#output { font: var(--mono); tab-size: var(--tab, 4); padding: 8px 24px 24px 8px; background: linear-gradient(90deg, transparent calc(8px + var(--col) * 1ch), var(--beyond) 0); }
 #guide { position: absolute; top: 0; bottom: 0; left: calc(var(--gutter, 48px) + 8px + var(--col) * 1ch); width: 24px; border-left: 1px solid var(--edge); font: var(--mono); pointer-events: none; }
 #marks i { position: absolute; right: 0; width: 4px; background: var(--mark); }
 .k { color: var(--keyword); font-weight: 600; }
@@ -143,11 +154,11 @@ pre { margin: 0; }
 .c { color: var(--comment); }
 .d { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .e { color: var(--danger); font-weight: 600; }
+/* The result of the placeholder is as pale as the placeholder itself. */
+.sample #output { user-select: none; }
+.sample #output, .sample #output span { color: var(--muted); }
 
-.empty { padding: 28px 24px; max-width: 520px; font-size: 15px; line-height: 24px; }
-.empty p + p { color: var(--muted); margin-top: 4px; }
-#examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-#failure { color: var(--danger); }
+#failure { padding: 28px 24px; max-width: 520px; font-size: 15px; line-height: 24px; color: var(--danger); }
 
 #settings { border-left: 1px solid var(--line); }
 #settings-close { display: none; }
@@ -163,6 +174,8 @@ legend { padding: 16px 0 6px; font-weight: 600; }
 .option > .undo { grid-column: 2; }
 .option > select, .option > input { grid-column: 3; }
 .option > .about { grid-column: 4; }
+.option.flag { grid-template-columns: minmax(0, 1fr) auto auto; }
+.option.flag > .about { grid-column: 3; }
 .option.flag > label { display: flex; gap: 8px; align-items: flex-start; }
 .option.flag input { margin-top: 2px; }
 .option.changed > label { font-weight: 600; }
@@ -209,16 +222,18 @@ dialog textarea { display: block; width: 100%; margin: 8px 0; padding: 8px 10px;
   .option .about, .option .undo { width: 44px; min-height: 44px; }
   .strip button { min-height: 44px; }
   .strip { min-height: 44px; }
-  #input-pane { grid-template-rows: auto 44px 34vh; }
+  #input-pane .strip { min-height: 32px; }
+  #input-pane { grid-template-rows: auto auto minmax(34vh, auto); }
   #output-pane { grid-template-rows: auto 44px minmax(50vh, auto); }
-  #find-width { top: 0; }
+  #find-width { top: 0; right: 0; height: 43px; min-height: 0; padding: 0 12px; border: 0; border-radius: 0; background: var(--chrome); }
   #width { height: 44px; }
   #width::-webkit-slider-runnable-track { height: 44px; }
   #width::-webkit-slider-thumb { margin-top: 25px; }
   #input, select, input[type="number"], dialog textarea { font-size: 16px; }
   .editor .gutter { display: none; }
   .editor { grid-template-columns: minmax(0, 1fr); }
+  #input { min-height: 120px; }
   .bar { flex-wrap: wrap; }
   .bar h1 img { width: 154px; height: 32px; }
-  .bar .tools { margin-left: 0; flex-wrap: wrap; }
+  .bar .tools { flex-wrap: wrap; }
 }
