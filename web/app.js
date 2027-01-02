@@ -188,7 +188,7 @@ function showOptions() {
   $("width").setAttribute("aria-valuetext", `${width}칸`);
   $("width-value").textContent = width;
   for (const e of [$("ruler"), $("sheet")]) e.style.setProperty("--col", width);
-  // The sun stays at the end of the ruler for wider lines.
+  // The handle stays at the end of the ruler for wider lines.
   $("width-value").style.setProperty("--col", String(Math.min(width, 200)));
   for (const tick of $("ticks").querySelectorAll("span")) {
     tick.classList.toggle("near", Math.abs(tick.dataset.at - Math.min(width, 200)) < 5);
@@ -457,16 +457,16 @@ view.onscroll = () => {
   showFindWidth();
 };
 
-/** How far the sun is beyond the right edge of the result, in px. */
-const sunBeyond = () => $("width-value").getBoundingClientRect().right + 12 - view.getBoundingClientRect().left - view.clientWidth;
+/** How far the handle is beyond the right edge of the result, in px. */
+const handleBeyond = () => $("width-value").getBoundingClientRect().right + 12 - view.getBoundingClientRect().left - view.clientWidth;
 
-/** Offers a way to the sun where the result is too narrow to show it. */
+/** Offers a way to the handle where the result is too narrow to show it. */
 function showFindWidth() {
   $("find-width").textContent = `줄 너비 ${options["line-width"]}`;
-  $("find-width").hidden = $("sheet").hidden || sunBeyond() < 1;
+  $("find-width").hidden = $("sheet").hidden || handleBeyond() < 1;
 }
 $("find-width").onclick = () => {
-  view.scrollLeft += Math.ceil(sunBeyond());
+  view.scrollLeft += Math.ceil(handleBeyond());
   $("width").focus();
 };
 
