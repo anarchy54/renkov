@@ -26,13 +26,14 @@
       <div class="actions">
         <button type="button" id="open">파일 열기</button>
         <input type="file" id="file" accept=".sql,.trino,.hql,.txt" hidden>
-        <button type="button" id="clear" disabled>비우기</button>
+        <button type="button" id="clear" class="quiet" disabled>비우기</button>
       </div>
     </div>
     <div class="strip"><span id="input-status" role="status"></span><button type="button" id="next-error" hidden>오류 위치 보기</button></div>
     <div class="editor">
       <pre class="gutter" id="input-gutter" aria-hidden="true">1</pre>
-      <textarea id="input" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="select id, name from users" autofocus></textarea>
+      <textarea id="input" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autofocus></textarea>
+      <div id="examples" role="group" aria-label="예제 넣기"><span aria-hidden="true">예제 넣기</span></div>
     </div>
   </section>
 
@@ -61,12 +62,7 @@
         <pre id="output"></pre>
         <div id="guide" aria-hidden="true"></div>
       </div>
-      <div class="empty" id="empty">
-        <p>SQL을 입력하면 포맷한 결과가 여기에 나옵니다.</p>
-        <p>예제로 먼저 볼 수도 있습니다.</p>
-        <div id="examples"></div>
-      </div>
-      <p class="empty" id="failure" role="alert" hidden></p>
+      <p id="failure" role="alert" hidden></p>
     </div>
   </section>
 
@@ -74,8 +70,8 @@
     <div class="head">
       <h2 id="settings-title">설정</h2>
       <div class="actions">
-        <button type="button" id="transfer-open">옮기기</button>
-        <button type="button" id="reset" disabled>모두 기본값으로</button>
+        <button type="button" id="transfer-open" class="quiet">옮기기</button>
+        <button type="button" id="reset" class="quiet" disabled>모두 기본값으로</button>
         <button type="button" id="settings-close">닫기</button>
       </div>
     </div>
