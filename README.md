@@ -1,4 +1,11 @@
-# Renkov
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo-dark.svg">
+    <img src="brand/logo-light.svg" alt="Renkov" width="200" height="200">
+  </picture>
+</p>
+
+<h1 align="center">Renkov</h1>
 
 Renkov는 Trino SQL 포맷터입니다. VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 Rust로 만든 코어 하나를 함께 씁니다.
 
