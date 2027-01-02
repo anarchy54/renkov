@@ -16,8 +16,9 @@
   --edge: #7883ab;
   --hover: #d6dff6;
   --accent: #1232d3;
-  --accent-hover: #0d259e;
-  --on-accent: #fff;
+  --fill: #1232d3;
+  --fill-hover: #0d259e;
+  --on-fill: #fff;
   --mark: #1232d3;
   --danger: #b3261e;
   --keyword: #1232d3;
@@ -28,32 +29,33 @@
   --mono: 13px/20px Consolas, D2Coding, "Cascadia Mono", Menlo, "DejaVu Sans Mono", "Malgun Gothic", monospace;
 }
 :root[data-theme="dark"] {
-  /* Gray surfaces, because blue ones tire the eyes. The brand color is only on what stands out. */
+  /* The brand colors at full strength are for small things. The large surfaces are a muted navy, easy on the eyes. */
   color-scheme: dark;
-  --night: #141517;
-  --bar-muted: #a3a5ad;
-  --bar-hover: #2a2c31;
-  --bar-active: #3a3c43;
-  --bar-edge: #70727c;
-  --chrome: #202124;
-  --input: #1c1d20;
-  --paper: #18191b;
-  --ink: #dcdde1;
-  --muted: #a3a5ad;
-  --beyond: #222327;
-  --line: #35363c;
-  --edge: #70727c;
-  --hover: #33353b;
-  --accent: #9db4f0;
-  --accent-hover: #b7c8f5;
-  --on-accent: #12141c;
-  --mark: #88cfe0;
-  --danger: #f2aba2;
-  --keyword: #9db4f0;
-  --type: #8cc9d6;
-  --function: #c5b1e6;
-  --literal: #dfb78c;
-  --comment: #8f929c;
+  --night: #050b31;
+  --bar-muted: #b9c6f2;
+  --bar-hover: #1c2b6b;
+  --bar-active: #2b3d8a;
+  --bar-edge: #8fa4ee;
+  --chrome: #1a1f30;
+  --input: #151927;
+  --paper: #10131e;
+  --ink: #dfe3f0;
+  --muted: #a2a9c0;
+  --beyond: #1a1f30;
+  --line: #2e3550;
+  --edge: #6c7697;
+  --hover: #2a3251;
+  --accent: #8fabff;
+  --fill: #3e5ff0;
+  --fill-hover: #2c4bdc;
+  --on-fill: #ffffff;
+  --mark: #88eafc;
+  --danger: #ffb0a6;
+  --keyword: #8fabff;
+  --type: #88eafc;
+  --function: #cdb2f7;
+  --literal: #f0c08f;
+  --comment: #8c95b3;
 }
 /* One column of the code font, as a length that smaller texts in the ruler can use too. */
 @property --cell { syntax: "<length>"; inherits: true; initial-value: 7px; }
@@ -72,10 +74,10 @@ button:hover, select:hover { background: var(--hover); }
 button:active { background: var(--line); }
 button:disabled { color: var(--muted); border-color: var(--line); background: none; cursor: not-allowed; }
 .quiet, .quiet:disabled { border-color: transparent; background: none; }
-.primary:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-.primary:not(:disabled):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.primary:not(:disabled) { background: var(--fill); border-color: var(--fill); color: var(--on-fill); font-weight: 600; }
+.primary:not(:disabled):hover { background: var(--fill-hover); border-color: var(--fill-hover); }
 .primary kbd { margin-left: 4px; font-weight: 400; }
-input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; flex: none; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--fill); width: 16px; height: 16px; margin: 0; flex: none; }
 :is(input[type="checkbox"], input[type="radio"]):not(:checked) { appearance: none; border: 1px solid var(--edge); border-radius: 3px; background: var(--paper); }
 input[type="radio"]:not(:checked) { border-radius: 50%; }
 label:hover > input:not(:disabled) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--hover); }
@@ -109,7 +111,7 @@ main.no-settings #settings { display: none; }
 
 #splitter { display: grid; place-items: center; background: var(--chrome); border: solid var(--line); border-width: 0 1px; cursor: col-resize; touch-action: none; }
 #splitter::after { content: ""; width: 3px; height: 32px; border-radius: 2px; background: var(--edge); }
-#splitter:hover, #splitter:focus-visible { background: var(--accent); outline-offset: 0; }
+#splitter:hover, #splitter:focus-visible { background: var(--fill); outline-offset: 0; }
 
 .editor { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); background: var(--input); min-height: 0; }
 .editor:focus-within { box-shadow: inset 0 2px var(--accent); }
@@ -121,7 +123,7 @@ pre { margin: 0; }
 #examples { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 12px; }
 #examples span { width: 100%; color: var(--muted); }
 #input::placeholder { color: var(--muted); opacity: 1; }
-#input::selection, #output::selection, #output ::selection { background: var(--accent); color: var(--on-accent); }
+#input::selection, #output::selection, #output ::selection { background: var(--fill); color: var(--on-fill); }
 
 /* The ruler: the number on it is the line width and its handle. */
 .ruler { position: relative; padding: 0; align-items: stretch; }
@@ -137,13 +139,13 @@ pre { margin: 0; }
 #width::-moz-range-track { height: 24px; background: none; }
 #width::-webkit-slider-thumb { appearance: none; width: var(--handle); height: 18px; margin-top: 3px; border: 0; border-radius: 3px; background: var(--hover); }
 #width::-moz-range-thumb { width: var(--handle); height: 18px; border: 0; border-radius: 3px; background: var(--hover); }
-#width:is(:hover, :focus-visible)::-webkit-slider-thumb { background: var(--accent); }
-#width:is(:hover, :focus-visible)::-moz-range-thumb { background: var(--accent); }
+#width:is(:hover, :focus-visible)::-webkit-slider-thumb { background: var(--fill); }
+#width:is(:hover, :focus-visible)::-moz-range-thumb { background: var(--fill); }
 #width:focus-visible { outline: none; }
 #width:focus-visible::-webkit-slider-thumb { outline: 1px solid var(--ink); outline-offset: 1px; }
 #width:focus-visible::-moz-range-thumb { outline: 1px solid var(--ink); outline-offset: 1px; }
 #width-value { position: absolute; bottom: 3px; left: calc(var(--start) + var(--col) * var(--cell)); translate: -50%; font-size: 12px; line-height: 18px; color: var(--ink); pointer-events: none; }
-#width:is(:hover, :focus-visible) ~ #width-value { color: var(--on-accent); }
+#width:is(:hover, :focus-visible) ~ #width-value { color: var(--on-fill); }
 
 .view { position: relative; overflow: auto; background: var(--paper); }
 .view:focus-visible { outline-offset: -2px; }
