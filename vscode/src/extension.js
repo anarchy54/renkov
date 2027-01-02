@@ -106,7 +106,7 @@ function activate(context) {
             `${vscode.env.language.startsWith("ko") ? "포맷하지 않음" : "Not formatted"}: ${p.message}`,
             vscode.DiagnosticSeverity.Warning,
           );
-          diagnostic.source = "renkov";
+          diagnostic.source = "Renkov";
           return diagnostic;
         }),
       );

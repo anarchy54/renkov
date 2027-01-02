@@ -1,4 +1,4 @@
-# renkov: Trino SQL Formatter
+# Renkov: Trino SQL Formatter
 
 Formats [Trino](https://trino.io) SQL when you save: queries, DDL, DML, `WITH FUNCTION`, SQL routines, `MATCH_RECOGNIZE`, `JSON_TABLE` and dbt templates. ([한국어](#한국어))
 
@@ -25,13 +25,13 @@ GROUP BY 1;
 ```
 
 - Works right after installation for `.sql` and `.trino` files. To turn off formatting on save, set `"[sql]": { "editor.formatOnSave": false }`.
-- Queries keep their meaning. renkov changes white space and letter case, adds a missing `AS` and `;`, and writes `INTEGER` for `INT` and `<>` for `!=`. Statements with a syntax error stay as they are, are marked in the editor and get a comment like `-- [renkov error] 3:15 unexpected ')'` above them, which goes away once the error is fixed.
+- Queries keep their meaning. Renkov changes white space and letter case, adds a missing `AS` and `;`, and writes `INTEGER` for `INT` and `<>` for `!=`. Statements with a syntax error stay as they are, are marked in the editor and get a comment like `-- [renkov error] 3:15 unexpected ')'` above them, which goes away once the error is fixed.
 - Settings cover line width, indentation, case, commas, and where each clause breaks. Search for `renkov` in the settings.
 - To keep a part as it is, write `-- renkov: ignore` above a statement, column or condition, or put it between `-- renkov: ignore-start` and `-- renkov: ignore-end`.
 - To choose the layout of a list, write `-- renkov: wrap 3`, `wrap fill` or `wrap keep` above its first value.
 - It runs as a WebAssembly module inside the extension, needs no other program and sends nothing anywhere.
 
-[GitHub](https://github.com/anarchy54/renkov#readme) has the full list of settings and rules (in Korean) and a plugin for DBeaver. renkov is not an official Trino project.
+[GitHub](https://github.com/anarchy54/renkov#readme) has the full list of settings and rules (in Korean) and a plugin for DBeaver. Renkov is not an official Trino project.
 
 ## 한국어
 

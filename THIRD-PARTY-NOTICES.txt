@@ -1,4 +1,4 @@
-renkov is under the MIT license, see LICENSE. It contains the following work of
+Renkov is under the MIT license, see LICENSE. It contains the following work of
 others. The texts of the licenses are below.
 
 Trino, https://github.com/trinodb/trino

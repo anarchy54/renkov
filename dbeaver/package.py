@@ -12,7 +12,7 @@ import zipfile
 here = pathlib.Path(__file__).parent
 version = re.search(r"<version>(.*?)</version>", (here / "pom.xml").read_text())[1]
 bundle = (here / "target/renkov-dbeaver.jar").read_bytes()
-NAME = "renkov: Trino SQL Formatter"
+NAME = "Renkov: Trino SQL Formatter"
 VENDOR = "anarchy54"
 
 feature_xml = f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -83,14 +83,14 @@ units = [
         + requires("renkov.dbeaver.feature.feature.jar", FEATURE_FILTER) + "\n      </requires>", "singleton='false'"),
     unit("renkov.category", """
       <properties>
-        <property name='org.eclipse.equinox.p2.name' value='renkov'/>
+        <property name='org.eclipse.equinox.p2.name' value='Renkov'/>
         <property name='org.eclipse.equinox.p2.type.category' value='true'/>
       </properties>""" + provides("renkov.category") + "\n      <requires>"
         + requires("renkov.dbeaver.feature.feature.group") + "\n      </requires>"),
 ]
 content = f"""<?xml version='1.0' encoding='UTF-8'?>
 <?metadataRepository version='1.2.0'?>
-<repository name='renkov' type='org.eclipse.equinox.internal.p2.metadata.repository.LocalMetadataRepository' version='1.0.0'>
+<repository name='Renkov' type='org.eclipse.equinox.internal.p2.metadata.repository.LocalMetadataRepository' version='1.0.0'>
   <units size='{len(units)}'>{''.join(units)}
   </units>
 </repository>
@@ -109,7 +109,7 @@ def artifact(classifier, id, data):
 
 artifacts = f"""<?xml version='1.0' encoding='UTF-8'?>
 <?artifactRepository version='1.1.0'?>
-<repository name='renkov' type='org.eclipse.equinox.p2.artifact.repository.simpleRepository' version='1'>
+<repository name='Renkov' type='org.eclipse.equinox.p2.artifact.repository.simpleRepository' version='1'>
   <mappings size='2'>
     <rule filter='(&amp; (classifier=osgi.bundle))' output='${{repoUrl}}/plugins/${{id}}_${{version}}.jar'/>
     <rule filter='(&amp; (classifier=org.eclipse.update.feature))' output='${{repoUrl}}/features/${{id}}_${{version}}.jar'/>

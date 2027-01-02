@@ -736,7 +736,7 @@ function imported(text) {
 $("import").oninput = () => {
   const count = Object.keys(imported($("import").value)).length;
   $("import-apply").disabled = count === 0;
-  $("import-status").textContent = count ? `설정 ${count}개를 찾았습니다` : $("import").value.trim() ? "renkov 설정을 찾지 못했습니다" : "";
+  $("import-status").textContent = count ? `설정 ${count}개를 찾았습니다` : $("import").value.trim() ? "Renkov 설정을 찾지 못했습니다" : "";
 };
 $("import-apply").onclick = () => {
   setOptions({ ...STANDARD, ...imported($("import").value) });
