@@ -63,7 +63,7 @@ FROM
 | DML | `INSERT`, `UPDATE`, `DELETE`, `MERGE` |
 | DDL과 권한 | `CREATE`, `ALTER`, `DROP`, `GRANT` |
 | 함수 | `WITH FUNCTION`, `CREATE FUNCTION`(`BEGIN`, `IF`, `CASE`, `LOOP`, `WHILE`, `REPEAT`, `$$` Python 본문) |
-| 템플릿과 변수 | `${var}`, `{{ ref('x') }}`, `{% if %}`, `:param`, `?`, DBeaver의 `@set` |
+| 템플릿 등 | `${var}`, `{{ ref('x') }}`, `{% if %}`, `:param`, `?`, DBeaver의 `@set` |
 
 ## 웹 페이지
 
@@ -116,7 +116,7 @@ Marketplace에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/
 4. **Next**, **Finish** 를 차례로 누르고 이어서 나오는 창을 확인한 뒤 DBeaver를 다시 시작합니다.
 
    - 주소를 신뢰할지 묻는 창(**Trust Authorities**)이 나오면 주소에 체크하고 **Trust Selected** 를 누릅니다.
-   - 플러그인에 서명이 없으므로 이어서 나오는 창에서도 **Unsigned** 에 체크하고 **Trust Selected** 를 누릅니다.
+   - 플러그인에 서명이 없으므로 서명을 확인하는 창에서 **Unsigned** 에 체크하고 **Trust Selected** 를 누릅니다.
 
 5. 설정(Preferences)에서 포맷터를 바꿉니다.
 
@@ -229,7 +229,7 @@ WHERE
 
 콤마로 이어지는 목록이나 함수 인자를 다르게 배치하고 싶으면 첫 값 바로 윗줄에 `wrap` 주석을 답니다.
 
-| 주석 | 배치 |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;주석&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | 배치 |
 | --- | --- |
 | `-- renkov: wrap fill` | `lineWidth`까지 한 줄에 여러 개를 채웁니다. 남은 자리에 들어가지 않는 항목은 쪼개지 않고 통째로 다음 줄에 씁니다 |
 | `-- renkov: wrap 3` | 한 줄에 3개씩 열을 맞춥니다. 1이면 짧은 목록도 한 줄에 하나씩 씁니다 |
@@ -347,21 +347,21 @@ select a from ;
 
 항목이 하나뿐이거나 짧아도 마찬가지입니다.
 
-| 종류 | 구문 | 설정 |
-| --- | --- | --- |
-| 쿼리 | `WITH` | `breakWith` |
-| | `SELECT` | `breakSelect` |
-| | `FROM` | `breakFrom` |
-| | `WHERE`, `HAVING` | `breakWhere` |
-| | `VALUES` | `breakValues` |
-| DDL과 DML | `SET`, `WITH SESSION`, `WINDOW`, `MEASURES`, `SUBSET`, `DEFINE` | `breakSet` |
-| | `CREATE TABLE`의 컬럼 정의 | `breakColumns` |
-| | `WITH (...)` 속성 | `breakProperties` |
-| | `MERGE`의 `THEN` | `breakMerge` |
-| 괄호나 블록으로 된 구문 | 서브쿼리 | `breakSubqueries` |
-| | `CASE ... END` | `breakCase` |
-| | `MATCH_RECOGNIZE`, `PIVOT`, `JSON_TABLE`, `NEAREST` | `breakTableFunctions` |
-| | 함수 정의 | `breakFunctions` |
+| 구문 | 설정 |
+| --- | --- |
+| `WITH` | `breakWith` |
+| `SELECT` | `breakSelect` |
+| `FROM` | `breakFrom` |
+| `WHERE`, `HAVING` | `breakWhere` |
+| `VALUES` | `breakValues` |
+| `SET`, `WITH SESSION`, `WINDOW`, `MEASURES`, `SUBSET`, `DEFINE` | `breakSet` |
+| `CREATE TABLE`의 컬럼 정의 | `breakColumns` |
+| `WITH (...)` 속성 | `breakProperties` |
+| `MERGE`의 `THEN` | `breakMerge` |
+| 서브쿼리 | `breakSubqueries` |
+| `CASE ... END` | `breakCase` |
+| `MATCH_RECOGNIZE`, `PIVOT`, `JSON_TABLE`, `NEAREST` | `breakTableFunctions` |
+| 함수 정의 | `breakFunctions` |
 
 `WHERE`, `HAVING`, `ON`의 조건이 2개 이상이면 한 줄에 하나씩 씁니다(`breakConditions`).
 
@@ -412,7 +412,7 @@ select a from ;
 
 ### 줄과 들여쓰기
 
-| 설정 | 기본값 | 뜻 |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;설정&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | 기본값 | 뜻 |
 | --- | --- | --- |
 | `lineWidth`<br>`line-width` | `80` | 한 줄의 최대 너비, 20 ~ 1000. 한글은 두 칸으로 셉니다 |
 | `indentWidth`<br>`indent-width` | `4` | 들여쓰기 한 단계의 칸 수, 1 ~ 16 |
@@ -421,7 +421,7 @@ select a from ;
 
 ### 대소문자와 표기
 
-| 설정 | 기본값 | 뜻 |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;설정&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | 기본값 | 뜻 |
 | --- | --- | --- |
 | `keywordCase`<br>`keyword-case` | `upper` | `SELECT` 같은 키워드의 대소문자입니다.<br>대문자(`upper`), 소문자(`lower`), 그대로(`preserve`) |
 | `typeCase`<br>`type-case` | `upper` | `VARCHAR` 같은 타입의 대소문자입니다.<br>대문자(`upper`), 소문자(`lower`), 그대로(`preserve`) |
@@ -449,7 +449,7 @@ select a from ;
 
 ### 쿼리의 줄바꿈
 
-| 설정 | 기본값 | 뜻 |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;설정&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | 기본값 | 뜻 |
 | --- | --- | --- |
 | `breakWith`<br>`break-with` | `true` | CTE와 함수를 `WITH` 아래 줄에 들여 씁니다.<br>끄면 첫 항목을 `WITH`와 같은 줄에서 시작합니다 |
 | `breakSelect`<br>`break-select` | `true` | 컬럼이 하나여도 `SELECT` 아래 줄에 씁니다 |
@@ -515,8 +515,12 @@ FROM
 <details>
 <summary><code>breakSubqueries: false</code></summary>
 
+<table>
+<tr><th>기본값</th><th><code>breakSubqueries: false</code></th></tr>
+<tr valign="top">
+<td>
+
 ```sql
--- 기본값
 SELECT
     a,
     (
@@ -536,8 +540,12 @@ WHERE
         FROM
             v
     );
+```
 
--- breakSubqueries: false
+</td>
+<td>
+
+```sql
 SELECT
     a,
     (SELECT max(x) FROM u WHERE u.id = t.id) AS m
@@ -546,6 +554,10 @@ FROM
 WHERE
     b IN (SELECT id FROM v);
 ```
+
+</td>
+</tr>
+</table>
 
 </details>
 
@@ -730,7 +742,7 @@ ORDER BY
 
 ### 식의 줄바꿈
 
-| 설정 | 기본값 | 뜻 |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;설정&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | 기본값 | 뜻 |
 | --- | --- | --- |
 | `breakCase`<br>`break-case` | `true` | 짧아도 `CASE ... END`를 여러 줄로 나눕니다 |
 | `breakWhen`<br>`break-when` | `true` | `AND`, `OR`로 이어지는 `WHEN` 조건이 줄 너비를 넘으면 `WHERE`처럼 `WHEN` 아래에 한 줄에 하나씩 씁니다. `FILTER (WHERE ...)`, `MERGE`의 `WHEN`, 함수의 `IF`, `WHILE`, `UNTIL`도 같습니다.<br>끄면 첫 조건을 `WHEN` 뒤에 둡니다 |
@@ -783,8 +795,12 @@ FROM
 <details>
 <summary><code>breakThen: true</code></summary>
 
+<table>
+<tr><th>기본값</th><th><code>breakThen: true</code></th></tr>
+<tr valign="top">
+<td>
+
 ```sql
--- 기본값
 SELECT
     CASE
         WHEN order_status = 'new' THEN 'open'
@@ -792,8 +808,12 @@ SELECT
     END AS state
 FROM
     orders;
+```
 
--- breakThen: true
+</td>
+<td>
+
+```sql
 SELECT
     CASE
         WHEN order_status = 'new'
@@ -804,6 +824,10 @@ SELECT
 FROM
     orders;
 ```
+
+</td>
+</tr>
+</table>
 
 </details>
 
@@ -1100,7 +1124,7 @@ FROM
 
 ### DDL, DML, 함수의 줄바꿈
 
-| 설정 | 기본값 | 뜻 |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;설정&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | 기본값 | 뜻 |
 | --- | --- | --- |
 | `breakSet`<br>`break-set` | `true` | `SET`, `WITH SESSION`, `WINDOW`, `MEASURES`, `SUBSET`, `DEFINE`의 항목이 하나여도 키워드 아래 줄에 씁니다 |
 | `breakColumns`<br>`break-columns` | `true` | `CREATE TABLE`의 컬럼 정의를 한 줄에 하나씩 씁니다.<br>끄면 줄 너비를 넘을 때만 나눕니다 |
