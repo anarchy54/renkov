@@ -53,7 +53,7 @@ if (/--!?>/.test(licenses)) throw new Error("the comment would end early");
 const parts = {
   scriptHash: `'sha256-${createHash("sha256").update(script).digest("base64")}'`,
   style: read("web/style.css"),
-  icon: `data:image/png;base64,${base64(readFileSync(join(root, "dbeaver/site/icon.png")))}`,
+  icon: `data:image/png;base64,${base64(readFileSync(join(root, "web/icon.png")))}`,
   version: JSON.parse(read("vscode/package.json")).version,
   licenses,
   script,
