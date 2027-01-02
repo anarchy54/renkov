@@ -56,7 +56,7 @@ FROM
 
 - SQL의 의미는 바꾸지 않습니다. 문장마다 포맷 전후의 토큰과 주석을 비교해서 다르면 원본을 그대로 둡니다.
 
-- 공백과 줄바꿈을 정리하고 키워드·타입·함수 이름의 대소문자를 맞춥니다. 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고 `INT` 같은 타입 이름은 `INTEGER`로, `!=`는 `<>`로 바꿉니다. 공백과 줄바꿈 정리를 뺀 나머지는 [설정](#설정)에서 끌 수 있습니다.
+- 공백과 줄바꿈을 정리하고 키워드, 타입, 함수 이름의 대소문자를 맞춥니다. 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고 `INT` 같은 타입 이름은 `INTEGER`로, `!=`는 `<>`로 바꿉니다. 공백과 줄바꿈 정리를 뺀 나머지는 [설정](#설정)에서 끌 수 있습니다.
 
 - 문법에 맞지 않는 문장은 원본대로 두고 바로 위에 오류의 위치와 내용을 [주석](#문법-오류-주석)으로 알려 줍니다. 나머지 문장은 포맷합니다.
 
@@ -92,7 +92,7 @@ https://anarchy54.github.io/renkov/ 을 열면 설치하지 않고 브라우저�
 
 확장 화면에서 `renkov`를 검색해 설치합니다. [Marketplace 페이지](https://marketplace.visualstudio.com/items?itemName=anarchy54.renkov)에서 설치하거나 `code --install-extension anarchy54.renkov`를 실행해도 됩니다.
 
-Marketplace에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov.vsix`를 받고 확장 화면의 `…` 메뉴에서 **VSIX에서 설치...** 를 선택합니다.
+Marketplace에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 `renkov.vsix`를 받고 확장 화면의 점 세 개(`...`) 메뉴에서 **VSIX에서 설치...** 를 선택합니다.
 
 설치하면 따로 설정하지 않아도 `.sql` 파일을 저장할 때 자동으로 포맷됩니다. 자동 포맷을 끄려면 설정에 다음을 넣습니다.
 
@@ -294,7 +294,7 @@ WHERE
 **조건**
 
 - `WHERE`, `HAVING`, `ON`, `FILTER (WHERE ...)`, 괄호로 묶은 조건
-- `CASE`와 `MERGE`의 `WHEN`, 함수의 `IF`·`WHILE`·`UNTIL`
+- `CASE`와 `MERGE`의 `WHEN`, 함수의 `IF`, `WHILE`, `UNTIL`
 
 줄은 `AND`, `OR` 앞에서 나누고 `BETWEEN a AND b`는 조건 하나로 셉니다. `AND`와 `OR`가 섞여 있으면 `OR`로 나뉜 조건을 셉니다.
 
@@ -344,7 +344,14 @@ select a from ;
 
 기본값은 어디서나 같고 `addSemicolon`만 DBeaver와 표준 입력에서 꺼져 있습니다.
 
-종류별 표: [줄과 들여쓰기](#줄과-들여쓰기) · [대소문자와 표기](#대소문자와-표기) · [쿼리의 줄바꿈](#쿼리의-줄바꿈) · [식의 줄바꿈](#식의-줄바꿈) · [DDL, DML, 함수의 줄바꿈](#ddl-dml-함수의-줄바꿈) · [편집기](#편집기)
+설정은 종류별로 나눠 적었습니다.
+
+- [줄과 들여쓰기](#줄과-들여쓰기)
+- [대소문자와 표기](#대소문자와-표기)
+- [쿼리의 줄바꿈](#쿼리의-줄바꿈)
+- [식의 줄바꿈](#식의-줄바꿈)
+- [DDL, DML, 함수의 줄바꿈](#ddl-dml-함수의-줄바꿈)
+- [편집기](#편집기)
 
 ### 줄을 나누는 규칙
 
@@ -406,7 +413,7 @@ select a from ;
 | `=` 같은 비교, `BETWEEN`, `LIKE` | 없음 |
 | `CASE` 식의 `THEN` | `breakThen`, `breakAllThen`, `thenStyle` |
 | 별칭의 `AS` | `breakAlias` |
-| 긴 컬럼 정의의 `COMMENT`, 긴 `ALTER TABLE`·`COMMENT ON`·`GRANT`의 뒷부분 | 없음 |
+| 긴 컬럼 정의의 `COMMENT`, 긴 `ALTER TABLE`, `COMMENT ON`, `GRANT`의 뒷부분 | 없음 |
 
 #### `break...` 설정을 끄면
 
