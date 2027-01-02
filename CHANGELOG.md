@@ -707,7 +707,7 @@ Trino SQL 포맷터의 첫 릴리즈입니다.
 - 약 100줄 파일은 1ms 안팎, 620KB 파일은 약 50ms
 
 ### 설치
-- **VS Code:** `renkov.vsix`를 내려받아 확장 화면의 `…` 메뉴에서 "VSIX에서 설치" 선택
+- **VS Code:** `renkov.vsix`를 내려받아 확장 화면의 `...` 메뉴에서 "VSIX에서 설치" 선택
 - **DBeaver:** 운영체제에 맞는 zip을 풀고 [README](https://github.com/anarchy54/renkov#dbeaver)를 따라 등록
 
 ### 알려진 제한
