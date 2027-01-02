@@ -72,7 +72,8 @@ label:has(> input:disabled) { color: var(--muted); }
 .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--night); color: #fff; }
-.bar h1 { font-size: 20px; line-height: 28px; font-weight: 600; }
+.bar h1 { flex: none; }
+.bar h1 img { display: block; margin-left: -4px; }
 .bar p { color: #b9c6f2; }
 .bar .tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .bar button { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border: 1px solid transparent; border-radius: 4px; background: none; color: #fff; text-decoration: none; white-space: nowrap; }
@@ -218,5 +219,6 @@ dialog textarea { display: block; width: 100%; margin: 8px 0; padding: 8px 10px;
   .editor .gutter { display: none; }
   .editor { grid-template-columns: minmax(0, 1fr); }
   .bar { flex-wrap: wrap; }
+  .bar h1 img { width: 154px; height: 32px; }
   .bar .tools { margin-left: 0; flex-wrap: wrap; }
 }
