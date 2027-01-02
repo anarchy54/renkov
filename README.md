@@ -173,7 +173,7 @@ select a from ;
 
 ## DBeaver
 
-플러그인으로 설치합니다. [설치 안내 페이지](https://anarchy54.github.io/renkov/dbeaver/)에도 같은 순서가 있습니다. exe나 DLL이 없는 순수 Java 플러그인입니다. DBeaver 26.3에서 설치와 동작을 확인했습니다.
+플러그인으로 설치합니다. exe나 DLL이 없는 순수 Java 플러그인입니다. DBeaver 26.3에서 설치와 동작을 확인했습니다.
 
 1. DBeaver 메뉴에서 **Help > Install New Software...** 를 열고 **Add...** 를 누릅니다.
 2. Name에 `renkov`, Location에 `https://anarchy54.github.io/renkov/`를 넣고 **Add** 를 누릅니다. 이 주소에 접속할 수 없으면 [릴리즈](https://github.com/anarchy54/renkov/releases)에서 받은 `renkov-dbeaver.zip`을 압축을 풀지 않고 **Archive...** 로 고릅니다.
@@ -181,7 +181,7 @@ select a from ;
 4. **Next**, **Finish** 를 차례로 누릅니다. 주소를 신뢰할지 묻는 창(**Trust Authorities**)이 나오면 주소에 체크하고 **Trust Selected** 를 누릅니다. 플러그인에 서명이 없으므로 이어서 나오는 창에서도 **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다.
 5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** (한국어 화면에서는 **편집기 > SQL 편집기 > SQL 포맷**)에서 **Formatter** (**포맷터**)를 `Renkov (trino)`로 바꿉니다. 스크립트 전체를 포맷하려면 **Format active query only** (**활성 쿼리만 서식 지정**)의 체크를 끕니다. 켜져 있으면 커서가 있는 쿼리만 포맷합니다.
 
-새 버전은 **Help > Installation Information** 의 **Installed Software** 탭에서 `renkov: Trino SQL Formatter`를 고르고 **Update...** 를 눌러 설치합니다. **Check for Updates** 는 DBeaver 자체만 확인합니다. zip으로 설치했다면 먼저 위 주소를 한 번 추가합니다.
+새 버전은 **Help > Installation Information** 의 **Installed Software** 탭에서 `renkov: Trino SQL Formatter`를 고르고 **Update...** 를 눌러 설치합니다. 처음 설치할 때처럼 **Unsigned** 를 신뢰한 뒤 DBeaver를 다시 시작합니다. **Check for Updates** 는 DBeaver 자체만 확인합니다. zip으로 설치했다면 먼저 위 주소를 한 번 추가합니다.
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
