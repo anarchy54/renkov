@@ -2,6 +2,10 @@
 :root {
   color-scheme: light;
   --night: #050b31;
+  --bar-muted: #b9c6f2;
+  --bar-hover: #1c2b6b;
+  --bar-active: #2b3d8a;
+  --bar-edge: #8fa4ee;
   --chrome: #e8edfa;
   --input: #f5f7fd;
   --paper: #fff;
@@ -24,26 +28,32 @@
   --mono: 13px/20px Consolas, D2Coding, "Cascadia Mono", Menlo, "DejaVu Sans Mono", "Malgun Gothic", monospace;
 }
 :root[data-theme="dark"] {
+  /* Gray surfaces, because blue ones tire the eyes. The brand color is only on what stands out. */
   color-scheme: dark;
-  --chrome: #0a133d;
-  --input: #0a1237;
-  --paper: #050d2c;
-  --ink: #e4eaff;
-  --muted: #a6b3dd;
-  --beyond: #0c1745;
-  --line: #25326a;
-  --edge: #6b7ab5;
-  --hover: #1b2960;
-  --accent: #9db8ff;
-  --accent-hover: #c2d2ff;
-  --on-accent: #050b31;
-  --mark: #88eafc;
-  --danger: #ffb0a6;
-  --keyword: #9db8ff;
-  --type: #88eafc;
-  --function: #d3b4ff;
-  --literal: #ffc48a;
-  --comment: #95a2cf;
+  --night: #141517;
+  --bar-muted: #a3a5ad;
+  --bar-hover: #2a2c31;
+  --bar-active: #3a3c43;
+  --bar-edge: #70727c;
+  --chrome: #202124;
+  --input: #1c1d20;
+  --paper: #18191b;
+  --ink: #dcdde1;
+  --muted: #a3a5ad;
+  --beyond: #222327;
+  --line: #35363c;
+  --edge: #70727c;
+  --hover: #33353b;
+  --accent: #9db4f0;
+  --accent-hover: #b7c8f5;
+  --on-accent: #12141c;
+  --mark: #88cfe0;
+  --danger: #f2aba2;
+  --keyword: #9db4f0;
+  --type: #8cc9d6;
+  --function: #c5b1e6;
+  --literal: #dfb78c;
+  --comment: #8f929c;
 }
 /* One column of the code font, as a length that smaller texts in the ruler can use too. */
 @property --cell { syntax: "<length>"; inherits: true; initial-value: 7px; }
@@ -77,12 +87,12 @@ label:has(> input:disabled) { color: var(--muted); }
 .bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--night); color: #fff; }
 .bar h1 { flex: none; }
 .bar h1 img { display: block; margin-left: -4px; }
-.bar p { color: #b9c6f2; }
+.bar p { color: var(--bar-muted); }
 .bar .tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .bar button { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border: 1px solid transparent; border-radius: 4px; background: none; color: #fff; text-decoration: none; white-space: nowrap; }
-.bar button:hover { background: #1c2b6b; }
-.bar button:active { background: #2b3d8a; }
-.bar button[aria-expanded="true"] { border-color: #8fa4ee; }
+.bar button:hover { background: var(--bar-hover); }
+.bar button:active { background: var(--bar-active); }
+.bar button[aria-expanded="true"] { border-color: var(--bar-edge); }
 .bar :focus-visible { outline-color: #88eafc; }
 
 main { display: grid; grid-template-columns: minmax(0, var(--split, 38fr)) 7px minmax(0, var(--rest, 62fr)) 340px; min-height: 0; }
@@ -189,7 +199,7 @@ footer { padding: 5px 12px; border-top: 1px solid var(--line); color: var(--mute
 body.dropping .editor { box-shadow: inset 0 0 0 3px var(--accent); }
 
 dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 20px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); }
-dialog::backdrop { background: rgb(3 11 48 / .55); }
+dialog::backdrop { background: rgb(0 0 0 / .55); }
 dialog h2 { font-size: 18px; line-height: 24px; }
 dialog p { margin: 6px 0; color: var(--muted); }
 dialog textarea { display: block; width: 100%; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--input); color: var(--ink); font: var(--mono); resize: vertical; }
