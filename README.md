@@ -1,14 +1,14 @@
 # renkov
 
-A formatter for [Trino](https://trino.io) SQL: queries, DDL, DML, `WITH FUNCTION`, SQL routines, `MATCH_RECOGNIZE` and templates. It runs in VS Code (format on save), in DBeaver (a pure Java plugin) and on the command line, and every style choice is an option. The rest of this page is in Korean; the tables of [options](#설정) list the names and defaults.
+A formatter for [Trino](https://trino.io) SQL: queries, DDL, DML, `WITH FUNCTION`, SQL routines, `MATCH_RECOGNIZE` and templates. It runs in VS Code (format on save), in DBeaver (a pure Java plugin) and on the command line, with options for line width, indentation, letter case, commas and where clauses break. The rest of this page is in Korean; the tables of [options](#설정) list the names and defaults.
 
 Trino SQL 포맷터입니다. VS Code 확장(WebAssembly), DBeaver 플러그인(Java), 명령줄 프로그램이 Rust로 만든 코어 하나를 함께 씁니다. 버전마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
-- Trino 문법 전체를 대상으로 합니다. SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등
+- SELECT, INSERT/UPDATE/DELETE/MERGE, CREATE/ALTER/DROP, GRANT, `WITH FUNCTION`, `CREATE FUNCTION`(BEGIN/IF/CASE/LOOP/WHILE/REPEAT, `$$` Python 본문), `MATCH_RECOGNIZE`, `JSON_TABLE`, `PIVOT`, 윈도 함수, 람다 등 Trino 문법을 지원합니다.
 - SQL의 의미는 바꾸지 않습니다. 공백과 줄바꿈을 정리하고 키워드·타입·함수 이름의 대소문자를 맞춥니다. 별칭 앞에 생략된 `AS`와 문장 끝에 빠진 `;`를 넣고 `INT` 같은 타입 이름은 `INTEGER`로, `!=`는 `<>`로 바꿉니다. 공백과 줄바꿈 정리를 뺀 나머지는 [설정](#설정)에서 끌 수 있습니다. 문장마다 포맷 전후의 토큰과 주석을 비교해서 다르면 원본을 그대로 둡니다.
 - 문법에 맞지 않는 문장은 원본대로 두고 바로 위에 오류의 위치와 내용을 [주석](#문법-오류-주석)으로 알려 줍니다. 나머지 문장은 포맷합니다.
 - `${var}`, `{{ ref('x') }}`, `{% if %}` 같은 템플릿과 `:param`, `?`, DBeaver의 `@set`이 섞인 SQL도 포맷합니다.
-- 명령줄 프로그램으로 620KB짜리 SQL을 포맷하는 데 약 0.05초 걸립니다(Linux x64에서 측정).
+- 명령줄 프로그램으로 620KB짜리 SQL을 포맷하는 데 0.1초가 걸리지 않습니다(Linux x64에서 측정).
 
 ```sql
 -- 전
@@ -181,7 +181,7 @@ select a from ;
 4. **Next**, **Finish** 를 차례로 누릅니다. 주소를 신뢰할지 묻는 창(**Trust Authorities**)이 나오면 주소에 체크하고 **Trust Selected** 를 누릅니다. 플러그인에 서명이 없으므로 이어서 나오는 창에서도 **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다.
 5. 설정(Preferences)의 **Editors > SQL Editor > Formatting** (한국어 화면에서는 **편집기 > SQL 편집기 > SQL 포맷**)에서 **Formatter** (**포맷터**)를 `Renkov (trino)`로 바꿉니다. 스크립트 전체를 포맷하려면 **Format active query only** (**활성 쿼리만 서식 지정**)의 체크를 끕니다. 켜져 있으면 커서가 있는 쿼리만 포맷합니다.
 
-새 버전은 **Help > Installation Information** 의 **Installed Software** 탭에서 `renkov: Trino SQL Formatter`를 고르고 **Update...** 를 눌러 설치합니다. 처음 설치할 때처럼 **Unsigned** 를 신뢰한 뒤 DBeaver를 다시 시작합니다. **Check for Updates** 는 DBeaver 자체만 확인합니다. zip으로 설치했다면 먼저 위 주소를 한 번 추가합니다.
+새 버전은 **Help > Installation Information** 의 **Installed Software** 탭에서 `renkov: Trino SQL Formatter`를 고르고 **Update...** 를 눌러 설치합니다. 처음 설치할 때처럼 **Unsigned** 에 체크하고 **Trust Selected** 를 누른 뒤 DBeaver를 다시 시작합니다. **Check for Updates** 는 DBeaver 자체만 확인합니다. zip으로 설치했다면 먼저 위 주소를 한 번 추가합니다.
 
 SQL 편집기에서 `Ctrl+Shift+F`(macOS는 `Cmd+Shift+F`)를 누르면 포맷됩니다. 최신 DBeaver에는 저장할 때 포맷하는 **Format SQL on save** 옵션도 있습니다.
 
@@ -200,7 +200,7 @@ DBeaver에서는 기본적으로 `;`를 넣지 않습니다. DBeaver는 보통 �
 
 ### 플러그인을 설치할 수 없을 때
 
-`External formatter`로도 쓸 수 있습니다. **Command line** 에 다음 중 하나를 넣고 **Use temp file** 은 꺼 둡니다. 경로는 **큰따옴표로 감싸야** 합니다. 따옴표가 없으면 DBeaver가 Windows 경로의 `\t`, `\n`을 잘못 읽습니다.
+`External formatter`로도 쓸 수 있습니다. **Command line** 에 다음 중 하나를 넣고 **Use temp file** 은 꺼 둡니다. 경로는 큰따옴표로 감싸야 합니다. 따옴표가 없으면 DBeaver가 Windows 경로의 `\t`, `\n`을 잘못 읽습니다.
 
 - 릴리즈의 `renkov-dbeaver.jar`를 DBeaver에 들어 있는 Java로 실행: `"C:\Program Files\DBeaver\jre\bin\java.exe" -jar "C:\tools\renkov-dbeaver.jar"`
 - 릴리즈의 `renkov-windows-x64.zip`에 들어 있는 실행 파일: `"C:\tools\renkov.exe"`
@@ -911,7 +911,7 @@ cargo build --profile jar --target wasm32-unknown-unknown -p renkov-wasm
 mvn -f dbeaver/pom.xml package && python3 dbeaver/package.py   # JDK 11 이상
 ```
 
-[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.2.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면, GitHub Actions가 VS Code 확장, DBeaver 플러그인, Windows 실행 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다. 이어서 `tools/pages.sh`로 `gh-pages` 브랜치에 웹 페이지와 DBeaver 플러그인을 올려 https://anarchy54.github.io/renkov/ 을 새 버전으로 바꿉니다. 이 브랜치는 직접 고치지 않습니다.
+[릴리즈 페이지](https://github.com/anarchy54/renkov/releases/new)에서 `v0.2.0` 같은 새 태그로 릴리즈를 게시하거나 그런 태그를 푸시하면 GitHub Actions가 VS Code 확장, DBeaver 플러그인, Windows 실행 파일을 빌드하고 테스트한 뒤 릴리즈에 올립니다. 이어서 `tools/pages.sh`로 `gh-pages` 브랜치에 웹 페이지와 DBeaver 플러그인을 올려 https://anarchy54.github.io/renkov/ 을 새 버전으로 바꿉니다. 이 브랜치는 직접 고치지 않습니다.
 
 ### Trino 공식 파서로 검증하기
 
