@@ -747,8 +747,14 @@ for (const button of document.querySelectorAll("dialog .close")) button.onclick 
 
 // Start
 
-document.head.append(element("link", { rel: "icon", href: $("icon").src }));
-setTheme(store.get("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+// The tab follows the browser's theme, not the page's. The header has the symbol for dark surfaces.
+const favicon = document.querySelector('link[rel="icon"]');
+const lightFavicon = favicon.href;
+const darkTabs = matchMedia("(prefers-color-scheme: dark)");
+const setFavicon = () => (favicon.href = darkTabs.matches ? $("icon").src : lightFavicon);
+darkTabs.onchange = setFavicon;
+setFavicon();
+setTheme(store.get("theme") ?? (darkTabs.matches ? "dark" : "light"));
 if (narrow.matches || (store.get("settings") ?? (innerWidth < 1280 ? "closed" : "open")) === "closed") {
   $("main").classList.add("no-settings");
   $("settings-toggle").setAttribute("aria-expanded", "false");
